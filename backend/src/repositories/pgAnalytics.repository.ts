@@ -457,4 +457,364 @@ export const pgAnalyticsRepository = {
       subjects,
     };
   },
+
+  /**
+   * Year-Wise analytics breakdown for separate bar graphs (Year 1, 2, 3, 4)
+   * Calculates 1 backlog member, 2 members, 3+ members, and grade buckets
+   */
+  async getYearWiseAnalytics(filters?: { departmentId?: number }): Promise<any[]> {
+    const conditions: string[] = ['1=1'];
+    const params: any[] = [];
+    if (filters?.departmentId) {
+      conditions.push(`p.department_id = $1`);
+      params.push(filters.departmentId);
+    }
+
+    const sql = `
+      WITH student_years AS (
+        SELECT 
+          s.id AS student_id,
+          s.hall_ticket_number,
+          s.full_name,
+          p.department_id,
+          CASE 
+            WHEN s.current_semester_id IS NOT NULL AND sem_curr.year_number IS NOT NULL THEN sem_curr.year_number
+            WHEN s.hall_ticket_number ~ '^24' THEN 1
+            WHEN s.hall_ticket_number ~ '^23' THEN 2
+            WHEN s.hall_ticket_number ~ '^22' THEN 3
+            WHEN s.hall_ticket_number ~ '^(20|21)' THEN 4
+            ELSE 1
+          END AS year_number
+        FROM students s
+        LEFT JOIN semesters sem_curr ON s.current_semester_id = sem_curr.id
+        LEFT JOIN student_academic_enrollments sae ON s.id = sae.student_id
+        LEFT JOIN academic_batches ab ON sae.academic_batch_id = ab.id
+        LEFT JOIN programs p ON ab.program_id = p.id
+        WHERE ${conditions.join(' AND ')}
+      ),
+      latest_subject_attempts AS (
+        SELECT 
+          er.student_id,
+          er.subject_id,
+          er.grade,
+          er.result_status,
+          ROW_NUMBER() OVER (
+            PARTITION BY er.student_id, er.subject_id 
+            ORDER BY COALESCE(e.exam_date, e.created_at::date) DESC, er.attempt_number DESC, er.id DESC
+          ) AS rank
+        FROM exam_results er
+        JOIN examinations e ON er.examination_id = e.id
+      ),
+      student_backlogs AS (
+        SELECT 
+          student_id,
+          COUNT(*) FILTER (WHERE result_status IN ('FAIL', 'ABSENT', 'WITHHELD')) AS active_backlogs
+        FROM latest_subject_attempts
+        WHERE rank = 1
+        GROUP BY student_id
+      ),
+      student_latest_sem_result AS (
+        SELECT 
+          ssr.student_id,
+          ssr.sgpa,
+          ssr.cgpa,
+          ssr.overall_result,
+          ROW_NUMBER() OVER (
+            PARTITION BY ssr.student_id 
+            ORDER BY ssr.created_at DESC, ssr.id DESC
+          ) AS rank
+        FROM student_semester_results ssr
+      )
+      SELECT 
+        sy.year_number AS "yearNumber",
+        COUNT(DISTINCT sy.student_id) AS "totalStudents",
+        COUNT(DISTINCT slsr.student_id) AS "studentsWithResults",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.overall_result = 'PASS' AND COALESCE(sb.active_backlogs, 0) = 0) AS "passedStudents",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.overall_result = 'FAIL' OR COALESCE(sb.active_backlogs, 0) > 0) AS "failedStudents",
+        ROUND(AVG(slsr.sgpa)::numeric, 2)::float AS "averageSGPA",
+        ROUND(AVG(slsr.cgpa)::numeric, 2)::float AS "averageCGPA",
+        -- Backlogs
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE COALESCE(sb.active_backlogs, 0) = 0) AS "zeroBacklogs",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE sb.active_backlogs = 1) AS "oneBacklog",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE sb.active_backlogs = 2) AS "twoBacklogs",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE sb.active_backlogs >= 3) AS "threeOrMoreBacklogs",
+        -- Grades
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa >= 9.0 AND slsr.cgpa <= 10.0) AS "gradeO",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa >= 8.0 AND slsr.cgpa < 9.0) AS "gradeAPlus",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa >= 7.0 AND slsr.cgpa < 8.0) AS "gradeA",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa >= 6.0 AND slsr.cgpa < 7.0) AS "gradeBPlus",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa >= 5.5 AND slsr.cgpa < 6.0) AS "gradeB",
+        COUNT(DISTINCT slsr.student_id) FILTER (WHERE slsr.cgpa < 5.5 OR slsr.overall_result = 'FAIL') AS "gradeF"
+      FROM student_years sy
+      LEFT JOIN student_latest_sem_result slsr ON sy.student_id = slsr.student_id AND slsr.rank = 1
+      LEFT JOIN student_backlogs sb ON sy.student_id = sb.student_id
+      GROUP BY sy.year_number
+      ORDER BY sy.year_number ASC
+    `;
+
+    const res = await query(sql, params);
+    const yearNames: Record<number, string> = {
+      1: 'I Year (I & II Sem)',
+      2: 'II Year (III & IV Sem)',
+      3: 'III Year (V & VI Sem)',
+      4: 'IV Year (VII & VIII Sem)',
+    };
+
+    // Guarantee rows for all 4 years even if 0 students
+    const resultMap: Record<number, any> = {};
+    for (let y = 1; y <= 4; y++) {
+      resultMap[y] = {
+        year: y,
+        yearName: yearNames[y] || `Year ${y}`,
+        totalStudents: 0,
+        studentsWithResults: 0,
+        passedStudents: 0,
+        failedStudents: 0,
+        passPercentage: null,
+        averageSGPA: null,
+        averageCGPA: null,
+        backlogDistribution: {
+          zeroBacklogs: 0,
+          oneBacklog: 0,
+          twoBacklogs: 0,
+          threeOrMoreBacklogs: 0,
+          totalBacklogStudents: 0,
+        },
+        gradeDistribution: {
+          'O (9.0 - 10.0)': 0,
+          'A+ (8.0 - 8.99)': 0,
+          'A (7.0 - 7.99)': 0,
+          'B+ (6.0 - 6.99)': 0,
+          'B (5.5 - 5.99)': 0,
+          'F / Arrears (< 5.5)': 0,
+        },
+      };
+    }
+
+    res.rows.forEach((r: any) => {
+      const y = Number(r.yearNumber);
+      const totalStudents = parseInt(r.totalStudents || '0', 10);
+      const studentsWithResults = parseInt(r.studentsWithResults || '0', 10);
+      const passedStudents = parseInt(r.passedStudents || '0', 10);
+      const failedStudents = parseInt(r.failedStudents || '0', 10);
+      const passPercentage =
+        studentsWithResults > 0
+          ? Math.round(((passedStudents * 100.0) / studentsWithResults) * 100) / 100
+          : null;
+
+      const oneB = parseInt(r.oneBacklog || '0', 10);
+      const twoB = parseInt(r.twoBacklogs || '0', 10);
+      const threeB = parseInt(r.threeOrMoreBacklogs || '0', 10);
+
+      resultMap[y] = {
+        year: y,
+        yearName: yearNames[y] || `Year ${y}`,
+        totalStudents,
+        studentsWithResults,
+        passedStudents,
+        failedStudents,
+        passPercentage,
+        averageSGPA: r.averageSGPA != null ? Number(r.averageSGPA) : null,
+        averageCGPA: r.averageCGPA != null ? Number(r.averageCGPA) : null,
+        backlogDistribution: {
+          zeroBacklogs: parseInt(r.zeroBacklogs || '0', 10),
+          oneBacklog: oneB,
+          twoBacklogs: twoB,
+          threeOrMoreBacklogs: threeB,
+          totalBacklogStudents: oneB + twoB + threeB,
+        },
+        gradeDistribution: {
+          'O (9.0 - 10.0)': parseInt(r.gradeO || '0', 10),
+          'A+ (8.0 - 8.99)': parseInt(r.gradeAPlus || '0', 10),
+          'A (7.0 - 7.99)': parseInt(r.gradeA || '0', 10),
+          'B+ (6.0 - 6.99)': parseInt(r.gradeBPlus || '0', 10),
+          'B (5.5 - 5.99)': parseInt(r.gradeB || '0', 10),
+          'F / Arrears (< 5.5)': parseInt(r.gradeF || '0', 10),
+        },
+      };
+    });
+
+    return Object.values(resultMap);
+  },
+
+  /**
+   * Drill-down: Returns students belonging to a specific bar
+   * (e.g. Year 2, 1 backlog OR Year 1, Grade A+)
+   */
+  async getStudentsDrilldown(params: {
+    year?: number | string;
+    metric: 'backlog' | 'grade';
+    value: string;
+    search?: string;
+  }): Promise<any> {
+    const yearNum = params.year && params.year !== 'all' ? parseInt(String(params.year), 10) : null;
+    const { metric, value, search } = params;
+
+    const queryParams: any[] = [];
+    let pIdx = 1;
+
+    let yearFilterSql = '1=1';
+    if (yearNum && !isNaN(yearNum)) {
+      yearFilterSql = `sy.year_number = $${pIdx++}`;
+      queryParams.push(yearNum);
+    }
+
+    const sql = `
+      WITH student_years AS (
+        SELECT 
+          s.id AS student_id,
+          s.hall_ticket_number,
+          s.full_name,
+          s.email,
+          s.phone_number,
+          s.academic_status,
+          sem_curr.semester_name AS current_semester_name,
+          d.department_code,
+          d.department_name,
+          CASE 
+            WHEN s.current_semester_id IS NOT NULL AND sem_curr.year_number IS NOT NULL THEN sem_curr.year_number
+            WHEN s.hall_ticket_number ~ '^24' THEN 1
+            WHEN s.hall_ticket_number ~ '^23' THEN 2
+            WHEN s.hall_ticket_number ~ '^22' THEN 3
+            WHEN s.hall_ticket_number ~ '^(20|21)' THEN 4
+            ELSE 1
+          END AS year_number
+        FROM students s
+        LEFT JOIN semesters sem_curr ON s.current_semester_id = sem_curr.id
+        LEFT JOIN student_academic_enrollments sae ON s.id = sae.student_id
+        LEFT JOIN academic_batches ab ON sae.academic_batch_id = ab.id
+        LEFT JOIN programs p ON ab.program_id = p.id
+        LEFT JOIN departments d ON p.department_id = d.id
+      ),
+      latest_subject_attempts AS (
+        SELECT 
+          er.student_id,
+          er.subject_id,
+          er.grade,
+          er.result_status,
+          sub.subject_code,
+          sub.subject_name,
+          ROW_NUMBER() OVER (
+            PARTITION BY er.student_id, er.subject_id 
+            ORDER BY COALESCE(e.exam_date, e.created_at::date) DESC, er.attempt_number DESC, er.id DESC
+          ) AS rank
+        FROM exam_results er
+        JOIN examinations e ON er.examination_id = e.id
+        JOIN subjects sub ON er.subject_id = sub.id
+      ),
+      student_backlogs AS (
+        SELECT 
+          student_id,
+          COUNT(*) FILTER (WHERE result_status IN ('FAIL', 'ABSENT', 'WITHHELD')) AS active_backlogs,
+          json_agg(
+            json_build_object(
+              'subjectCode', subject_code,
+              'subjectName', subject_name,
+              'grade', grade,
+              'status', result_status
+            )
+          ) FILTER (WHERE result_status IN ('FAIL', 'ABSENT', 'WITHHELD')) AS failed_subjects
+        FROM latest_subject_attempts
+        WHERE rank = 1
+        GROUP BY student_id
+      ),
+      student_latest_sem_result AS (
+        SELECT 
+          ssr.student_id,
+          ssr.sgpa,
+          ssr.cgpa,
+          ssr.overall_result,
+          ROW_NUMBER() OVER (
+            PARTITION BY ssr.student_id 
+            ORDER BY ssr.created_at DESC, ssr.id DESC
+          ) AS rank
+        FROM student_semester_results ssr
+      )
+      SELECT 
+        sy.student_id AS id,
+        sy.hall_ticket_number AS "hallTicketNumber",
+        sy.full_name AS "fullName",
+        sy.email,
+        sy.phone_number AS "phoneNumber",
+        sy.year_number AS "yearNumber",
+        sy.current_semester_name AS "currentSemester",
+        COALESCE(sy.department_code, 'CSE') AS "departmentCode",
+        COALESCE(sy.department_name, 'Computer Science & Engineering') AS "departmentName",
+        COALESCE(sb.active_backlogs, 0) AS "backlogCount",
+        COALESCE(sb.failed_subjects, '[]'::json) AS "failedSubjects",
+        slsr.sgpa,
+        slsr.cgpa,
+        COALESCE(slsr.overall_result, 'PENDING') AS "overallResult"
+      FROM student_years sy
+      LEFT JOIN student_backlogs sb ON sy.student_id = sb.student_id
+      LEFT JOIN student_latest_sem_result slsr ON sy.student_id = slsr.student_id AND slsr.rank = 1
+      WHERE ${yearFilterSql}
+      ORDER BY sy.hall_ticket_number ASC
+    `;
+
+    const res = await query(sql, queryParams);
+    const romanYears: Record<number, string> = {
+      1: 'I B.Tech (Year 1)',
+      2: 'II B.Tech (Year 2)',
+      3: 'III B.Tech (Year 3)',
+      4: 'IV B.Tech (Year 4)',
+    };
+
+    // Filter by metric & value
+    let filtered = res.rows.map((row: any) => ({
+      ...row,
+      yearName: romanYears[Number(row.yearNumber)] || `Year ${row.yearNumber}`,
+      backlogCount: Number(row.backlogCount || 0),
+      sgpa: row.sgpa != null ? Number(row.sgpa) : null,
+      cgpa: row.cgpa != null ? Number(row.cgpa) : null,
+    }));
+
+    if (metric === 'backlog') {
+      const v = String(value).trim();
+      if (v === '0' || v.toLowerCase().includes('0')) {
+        filtered = filtered.filter((s) => s.backlogCount === 0 && s.overallResult !== 'PENDING');
+      } else if (v === '1' || v.toLowerCase().includes('1')) {
+        filtered = filtered.filter((s) => s.backlogCount === 1);
+      } else if (v === '2' || v.toLowerCase().includes('2')) {
+        filtered = filtered.filter((s) => s.backlogCount === 2);
+      } else if (v === '3+' || v === '3' || v.toLowerCase().includes('3')) {
+        filtered = filtered.filter((s) => s.backlogCount >= 3);
+      }
+    } else if (metric === 'grade') {
+      const v = String(value).toUpperCase();
+      if (v.startsWith('O') || v.includes('9')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && s.cgpa >= 9.0 && s.cgpa <= 10.0);
+      } else if (v.startsWith('A+') || v.includes('8')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && s.cgpa >= 8.0 && s.cgpa < 9.0);
+      } else if (v.startsWith('A') || v.includes('7')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && s.cgpa >= 7.0 && s.cgpa < 8.0);
+      } else if (v.startsWith('B+') || v.includes('6')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && s.cgpa >= 6.0 && s.cgpa < 7.0);
+      } else if (v.startsWith('B') || v.includes('5.5')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && s.cgpa >= 5.5 && s.cgpa < 6.0);
+      } else if (v.startsWith('F') || v.includes('FAIL') || v.includes('ARREARS')) {
+        filtered = filtered.filter((s) => s.cgpa !== null && (s.cgpa < 5.5 || s.overallResult === 'FAIL'));
+      }
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (s) =>
+          s.hallTicketNumber.toLowerCase().includes(q) ||
+          s.fullName.toLowerCase().includes(q) ||
+          s.departmentCode.toLowerCase().includes(q)
+      );
+    }
+
+    return {
+      filter: {
+        year: yearNum ?? 'all',
+        metric,
+        value,
+      },
+      totalCount: filtered.length,
+      students: filtered,
+    };
+  },
 };

@@ -11,6 +11,8 @@ router.use(authorize('admin', 'faculty'));
 
 // Real PostgreSQL Analytics Endpoints
 router.get('/overview', pgAnalyticsController.getOverview);
+router.get('/year-wise', pgAnalyticsController.getYearWise);
+router.get('/students-drilldown', pgAnalyticsController.getStudentsDrilldown);
 router.get('/departments', pgAnalyticsController.getDepartments);
 router.get('/examinations/:id/performance', pgAnalyticsController.getExaminationPerformance);
 

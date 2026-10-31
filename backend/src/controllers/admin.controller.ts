@@ -8,7 +8,7 @@ import { subjectRepository } from '../repositories/subject.repository';
 import { facultyRepository } from '../repositories/faculty.repository';
 import { uploadRepository } from '../repositories/upload.repository';
 import { auditRepository } from '../repositories/audit.repository';
-import { getDBPath, closeDB, connectDB } from '../config/database';
+import { closeSqliteDB, getSqliteDB, getSqliteDBPath } from '../config/sqliteDatabase';
 import { ApiResponse } from '../utils/ApiResponse';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../utils/logger';
@@ -517,7 +517,7 @@ export const backupDb = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const dbPath = getDBPath();
+    const dbPath = getSqliteDBPath();
     if (!fs.existsSync(dbPath)) {
       throw ApiError.notFound('Database file not found on server disk.');
     }
@@ -558,17 +558,17 @@ export const restoreDb = async (
       throw ApiError.badRequest('Please upload a backup database file.');
     }
 
-    const dbPath = getDBPath();
+    const dbPath = getSqliteDBPath();
     logger.warn(`RESTORE DATABASE: overwriting ${dbPath} with uploaded file: ${req.file.originalname}`);
 
     // Close SQLite connection before overwriting file
-    await closeDB();
+    await closeSqliteDB();
 
     // Overwrite database file
     fs.writeFileSync(dbPath, req.file.buffer);
 
-    // Re-open SQLite connection
-    await connectDB();
+    // Re-open the restored SQLite connection before returning success.
+    await getSqliteDB();
 
     if (req.user) {
       await auditRepository.log({
@@ -587,7 +587,7 @@ export const restoreDb = async (
     res.status(200).json(ApiResponse.success(null, 'Database backup restored successfully.'));
   } catch (error) {
     // If overwrite fails, attempt to re-open connection in whatever state
-    await connectDB();
+    await getSqliteDB();
     next(error);
   }
 };

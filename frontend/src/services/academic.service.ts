@@ -53,34 +53,78 @@ export interface SemesterItem {
 export const academicService = {
   getDepartments: async (): Promise<DepartmentItem[]> => {
     const res: any = await api.get('/departments');
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((d: any) => ({
+      id: String(d.id),
+      departmentCode: d.departmentCode ?? d.department_code ?? '',
+      departmentName: d.departmentName ?? d.department_name ?? 'Department',
+      hodName: d.hodName ?? d.hod_name,
+      contactEmail: d.contactEmail ?? d.contact_email,
+      contactPhone: d.contactPhone ?? d.contact_phone,
+    }));
   },
 
   getPrograms: async (departmentId?: string | number): Promise<ProgramItem[]> => {
     const params = departmentId ? { departmentId } : {};
     const res: any = await api.get('/programs', { params });
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((p: any) => ({
+      id: String(p.id),
+      programCode: p.programCode ?? p.program_code ?? '',
+      programName: p.programName ?? p.program_name ?? '',
+      departmentId: String(p.departmentId ?? p.department_id ?? ''),
+      departmentCode: p.departmentCode ?? p.department_code,
+      departmentName: p.departmentName ?? p.department_name,
+      degree: p.degree || 'B.Tech',
+      durationYears: Number(p.durationYears ?? p.duration_years ?? 4),
+    }));
   },
 
   getBatches: async (programId?: string | number): Promise<AcademicBatchItem[]> => {
     const params = programId ? { programId } : {};
     const res: any = await api.get('/academic-batches', { params });
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((b: any) => ({
+      id: String(b.id),
+      batchName: b.batchName ?? b.batch_name ?? '',
+      startYear: Number(b.startYear ?? b.start_year ?? 0),
+      expectedCompletionYear: Number(b.expectedCompletionYear ?? b.expected_completion_year ?? 0),
+      programId: String(b.programId ?? b.program_id ?? ''),
+      programCode: b.programCode ?? b.program_code,
+      programName: b.programName ?? b.program_name,
+    }));
   },
 
   getSections: async (batchId?: string | number): Promise<SectionItem[]> => {
     const params = batchId ? { batchId } : {};
     const res: any = await api.get('/sections', { params });
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((s: any) => ({
+      id: String(s.id),
+      sectionName: s.sectionName ?? s.section_name ?? '',
+      academicBatchId: String(s.academicBatchId ?? s.academic_batch_id ?? ''),
+      batchName: s.batchName ?? s.batch_name,
+    }));
   },
 
   getSessions: async (): Promise<AcademicSessionItem[]> => {
     const res: any = await api.get('/academic-sessions');
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((sess: any) => ({
+      id: String(sess.id),
+      sessionName: sess.sessionName ?? sess.session_name ?? 'Academic Session',
+      startDate: sess.startDate ?? sess.start_date ?? '',
+      endDate: sess.endDate ?? sess.end_date ?? '',
+    }));
   },
 
   getSemesters: async (): Promise<SemesterItem[]> => {
     const res: any = await api.get('/semesters');
-    return res.data || [];
+    const list = res.data || [];
+    return list.map((s: any) => ({
+      id: String(s.id),
+      semesterNumber: Number(s.semesterNumber ?? s.semester_number ?? 0),
+      semesterName: s.semesterName ?? s.semester_name ?? `Semester ${s.semesterNumber ?? s.semester_number}`,
+    }));
   },
 };

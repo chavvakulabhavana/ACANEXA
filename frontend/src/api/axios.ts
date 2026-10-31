@@ -25,9 +25,16 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    if (error.response?.status === 401) {
+    const isLoginRequest = error.config?.url?.includes('/auth/login');
+
+    // A failed sign-in is an expected authentication error. Redirecting while
+    // its request is still being handled reloads the page and turns the useful
+    // API message into a misleading "Network Error" toast.
+    if (error.response?.status === 401 && !isLoginRequest) {
       useAuthStore.getState().logout();
-      window.location.href = '/login';
+      if (window.location.pathname !== '/login') {
+        window.location.assign('/login');
+      }
     }
     const message =
       error.response?.data?.message ||

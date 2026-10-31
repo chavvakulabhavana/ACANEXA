@@ -66,6 +66,61 @@ export interface ExaminationPerformanceData {
   }>;
 }
 
+export interface YearWiseAnalyticsItem {
+  year: number;
+  yearName: string;
+  totalStudents: number;
+  studentsWithResults: number;
+  passedStudents: number;
+  failedStudents: number;
+  passPercentage: number | null;
+  averageSGPA: number | null;
+  averageCGPA: number | null;
+  backlogDistribution: {
+    zeroBacklogs: number;
+    oneBacklog: number;
+    twoBacklogs: number;
+    threeOrMoreBacklogs: number;
+    totalBacklogStudents: number;
+  };
+  gradeDistribution: {
+    'O (9.0 - 10.0)': number;
+    'A+ (8.0 - 8.99)': number;
+    'A (7.0 - 7.99)': number;
+    'B+ (6.0 - 6.99)': number;
+    'B (5.5 - 5.99)': number;
+    'F / Arrears (< 5.5)': number;
+  };
+}
+
+export interface DrilldownStudent {
+  id: string;
+  hallTicketNumber: string;
+  fullName: string;
+  email?: string;
+  phoneNumber?: string;
+  yearNumber: number;
+  yearName: string;
+  currentSemester?: string;
+  departmentCode: string;
+  departmentName: string;
+  backlogCount: number;
+  failedSubjects: Array<{ subjectCode: string; subjectName: string; grade: string; status: string }>;
+  sgpa: number | null;
+  cgpa: number | null;
+  overallResult: string;
+}
+
+export interface StudentDrilldownResponse {
+  filter: {
+    year: number | string;
+    metric: 'backlog' | 'grade';
+    value: string;
+  };
+  totalCount: number;
+  students: DrilldownStudent[];
+}
+
 export const analyticsService = {
   /**
    * Get college-wide overview analytics
@@ -95,6 +150,28 @@ export const analyticsService = {
    */
   async getExamPerformance(examinationId: number | string): Promise<ExaminationPerformanceData> {
     const res = await api.get<ExaminationPerformanceData>(`/analytics/examinations/${examinationId}/performance`);
+    return (res as any).data || res;
+  },
+
+  /**
+   * Get Year-Wise Analytics for separate Year 1, 2, 3, 4 bar graphs
+   */
+  async getYearWise(departmentId?: string | number): Promise<YearWiseAnalyticsItem[]> {
+    const params = departmentId ? { departmentId } : {};
+    const res = await api.get<YearWiseAnalyticsItem[]>('/analytics/year-wise', { params });
+    return (res as any).data || res;
+  },
+
+  /**
+   * Get students for a clicked bar in the analytics graph
+   */
+  async getStudentsDrilldown(params: {
+    year?: string | number;
+    metric: 'backlog' | 'grade';
+    value: string;
+    search?: string;
+  }): Promise<StudentDrilldownResponse> {
+    const res = await api.get<StudentDrilldownResponse>('/analytics/students-drilldown', { params });
     return (res as any).data || res;
   },
 };

@@ -90,4 +90,39 @@ export const pgAnalyticsService = {
 
     return data;
   },
+
+  /**
+   * Get year-wise analytics breakdown for separate bar graphs
+   */
+  async getYearWiseAnalytics(rawFilters: any): Promise<any[]> {
+    let departmentId: number | undefined;
+    if (rawFilters.departmentId) {
+      departmentId = parseInt(String(rawFilters.departmentId), 10);
+      if (isNaN(departmentId) || departmentId <= 0) {
+        throw ApiError.badRequest('Invalid departmentId parameter.');
+      }
+    }
+
+    return pgAnalyticsRepository.getYearWiseAnalytics({ departmentId });
+  },
+
+  /**
+   * Drill-down: Get list of students belonging to a clicked bar
+   */
+  async getStudentsDrilldown(query: any): Promise<any> {
+    const { year, metric, value, search } = query;
+    if (!metric || !['backlog', 'grade'].includes(metric)) {
+      throw ApiError.badRequest('Query param "metric" must be either "backlog" or "grade".');
+    }
+    if (value === undefined || value === null || String(value).trim() === '') {
+      throw ApiError.badRequest('Query param "value" is required.');
+    }
+
+    return pgAnalyticsRepository.getStudentsDrilldown({
+      year,
+      metric,
+      value: String(value),
+      search: search ? String(search) : undefined,
+    });
+  },
 };

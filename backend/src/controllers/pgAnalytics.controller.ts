@@ -38,4 +38,28 @@ export const pgAnalyticsController = {
       next(error);
     }
   },
+
+  /**
+   * GET /api/analytics/year-wise
+   */
+  async getYearWise(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await pgAnalyticsService.getYearWiseAnalytics(req.query);
+      res.status(200).json(ApiResponse.success(data, 'Year-wise analytics retrieved successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * GET /api/analytics/students-drilldown
+   */
+  async getStudentsDrilldown(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await pgAnalyticsService.getStudentsDrilldown(req.query);
+      res.status(200).json(ApiResponse.success(data, 'Student drill-down data retrieved successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
 };

@@ -11,7 +11,7 @@ export const uploadRepository = {
     status?: string;
   }): Promise<number> => {
     const res = await db.run(
-      `INSERT INTO upload_history (uploadedBy, fileName, semester, year, recordsImported, status)
+      `INSERT INTO upload_history (uploadedby, filename, semester, year, recordsimported, status)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         upload.uploadedBy,
@@ -27,10 +27,19 @@ export const uploadRepository = {
 
   getHistory: async (): Promise<IUploadHistory[]> => {
     return db.all<IUploadHistory>(`
-      SELECT uh.*, u.username as uploadedByName
+      SELECT 
+        uh.id,
+        uh.uploadedby AS "uploadedBy",
+        uh.filename AS "fileName",
+        uh.semester,
+        uh.year,
+        uh.recordsimported AS "recordsImported",
+        uh.status,
+        uh.uploadedat AS "uploadedAt",
+        u.username AS "uploadedByName"
       FROM upload_history uh
-      JOIN users u ON uh.uploadedBy = u.id
-      ORDER BY uh.uploadedAt DESC
+      JOIN users u ON uh.uploadedby = u.id
+      ORDER BY uh.uploadedat DESC
     `);
   },
 };

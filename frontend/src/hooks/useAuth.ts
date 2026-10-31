@@ -52,7 +52,10 @@ export function useAuth() {
     token,
     isAuthenticated,
     isLoading,
-    login: loginMutation.mutate,
+    // The login form awaits this function so it can render the API error next
+    // to its fields. `mutate` returns void, which previously made failed login
+    // attempts look successful to the form.
+    login: loginMutation.mutateAsync,
     loginLoading: loginMutation.isPending,
     logout: handleLogout,
     validateSession,

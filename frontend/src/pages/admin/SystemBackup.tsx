@@ -133,8 +133,8 @@ export const SystemBackup: React.FC = () => {
             System Administration
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Download local database snapshots, restore backups, and audit user
-            activity logs
+            Download or restore the legacy local SQLite database, and review
+            audit activity logs
           </p>
         </div>
       </div>
@@ -153,14 +153,14 @@ export const SystemBackup: React.FC = () => {
                   Download Backup
                 </h3>
                 <p className="text-[10px] text-slate-500">
-                  Generate a snapshot of SQLite database
+                  Generate a legacy SQLite snapshot
                 </p>
               </div>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Downloads the complete <strong>campus360.db</strong> file
-              containing all CSE department registers, grades, and logs. Keep
-              this copy safe.
+              Downloads the local legacy <strong>campus360.db</strong> file.
+              PostgreSQL academic records require a database-level backup and
+              are not included in this snapshot.
             </p>
             <Button
               onClick={handleDownloadBackup}

@@ -92,6 +92,7 @@ export const MarksUpload: React.FC = () => {
   const [filterSemesterId, setFilterSemesterId] = useState<string>("");
   const [filterExamType, setFilterExamType] = useState<"REGULAR" | "SUPPLEMENTARY">("REGULAR");
   const [selectedExamId, setSelectedExamId] = useState<string>("");
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState<boolean>(false);
 
   // Create Examination Modal State
   const [isCreateExamModalOpen, setIsCreateExamModalOpen] = useState<boolean>(false);
@@ -172,19 +173,19 @@ export const MarksUpload: React.FC = () => {
         return true;
       });
 
-      if (res.metadata?.examinationName && candidates.length > 0) {
-        const matchingExam = candidates.find(
-          (e) =>
-            e.examName.toLowerCase().includes(res.metadata.examinationName.toLowerCase()) ||
-            res.metadata.examinationName.toLowerCase().includes(e.examName.toLowerCase())
-        );
-        if (matchingExam) {
-          setSelectedExamId(matchingExam.id);
-        } else if (candidates.length === 1) {
-          setSelectedExamId(candidates[0].id);
+      if (candidates.length > 0) {
+        let matchingExam: any = null;
+        if (res.metadata?.examinationName) {
+          matchingExam = candidates.find(
+            (e) =>
+              e.examName.toLowerCase().includes(res.metadata.examinationName.toLowerCase()) ||
+              res.metadata.examinationName.toLowerCase().includes(e.examName.toLowerCase())
+          );
         }
-      } else if (candidates.length === 1) {
-        setSelectedExamId(candidates[0].id);
+        if (!matchingExam) {
+          matchingExam = candidates[0];
+        }
+        setSelectedExamId(matchingExam.id);
       }
 
       toast.success(
@@ -414,7 +415,7 @@ export const MarksUpload: React.FC = () => {
             </span>
           );
         }
-        if (row.examinationId) {
+        if (row.examinationId && String(row.examinationId) !== "N/A" && String(row.examinationId) !== "null") {
           return <span className="text-xs text-slate-600 font-mono">Exam #{row.examinationId}</span>;
         }
         return <Badge variant="info">Student Master Roster</Badge>;
@@ -693,143 +694,188 @@ export const MarksUpload: React.FC = () => {
             </div>
           </div>
 
-          {/* Step 3: Dynamic Academic Selection & Target Examination */}
-          <div className="p-5 bg-primary-500/5 border border-primary-500/20 rounded-2xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Step 3: Streamlined & User-Friendly Target Examination Context */}
+          <div className="p-6 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-3xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h4 className="text-xs font-bold text-primary-700 dark:text-primary-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <GraduationCap className="w-4 h-4" /> 2. Select Target Examination Context (PostgreSQL)
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <GraduationCap className="w-5 h-5 text-primary-600" /> 2. Target Examination Setup
                 </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Select the Semester and Examination Type to filter matching examinations.
+                <p className="text-xs text-slate-400 mt-0.5">
+                  The spreadsheet was analyzed to auto-match the right semester examination.
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setNewExamSessionId(sessions[0]?.id ?? "");
-                  setNewExamSemesterId(filterSemesterId || (semesters[0]?.id ?? ""));
-                  setNewExamType(filterExamType);
-                  handleAutoSuggestExamName(
-                    sessions[0]?.id ?? "",
-                    filterSemesterId || (semesters[0]?.id ?? ""),
-                    filterExamType
-                  );
-                  setIsCreateExamModalOpen(true);
-                }}
-              >
-                <Plus className="w-3.5 h-3.5 mr-1" /> Create Examination
-              </Button>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setNewExamSessionId(sessions[0]?.id ?? "");
+                    setNewExamSemesterId(filterSemesterId || (semesters[0]?.id ?? ""));
+                    setNewExamType(filterExamType);
+                    handleAutoSuggestExamName(
+                      sessions[0]?.id ?? "",
+                      filterSemesterId || (semesters[0]?.id ?? ""),
+                      filterExamType
+                    );
+                    setIsCreateExamModalOpen(true);
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1 text-primary-500" /> New Examination
+                </Button>
+              </div>
             </div>
 
-            {/* Auto-Detected Context Visual Confirmation */}
-            {(detectedSemesterNumber || stagedPreview.metadata?.examType) && (
-              <div className="p-3 bg-primary-50 dark:bg-primary-950/40 border border-primary-200 dark:border-primary-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-primary-800 dark:text-primary-200 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                    Detected Context:
-                  </span>
-                  {detectedSemesterNumber && (
-                    <span className="px-2.5 py-0.5 bg-white dark:bg-slate-900 border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 font-bold text-xs rounded-full">
-                      Semester {detectedSemesterNumber} ({semesters.find((s) => s.semesterNumber === detectedSemesterNumber)?.semesterName || stagedPreview.metadata?.semester})
+            {/* Ready to Import Card - High Visual Prominence */}
+            {selectedExam ? (
+              <div className="p-5 bg-emerald-50 dark:bg-emerald-950/30 border-2 border-emerald-300 dark:border-emerald-700/60 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 bg-emerald-600 text-white font-bold text-[11px] rounded-full flex items-center gap-1 uppercase tracking-wide">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Examination Matched
                     </span>
-                  )}
-                  {stagedPreview.metadata?.examType && (
-                    <span className="px-2.5 py-0.5 bg-white dark:bg-slate-900 border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 font-bold text-xs rounded-full">
-                      {stagedPreview.metadata.examType === "REGULAR" ? "Regular" : "Supplementary"}
+                    <span className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                      Ready to normalize & link marks
                     </span>
-                  )}
+                  </div>
+                  <h4 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                    {selectedExam.examName}
+                  </h4>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <span className="bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold">
+                      Semester {selectedExam.semesterNumber} — {selectedExam.semesterName}
+                    </span>
+                    <span className="bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold">
+                      Type: {selectedExam.examType}
+                    </span>
+                    <span className="bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 font-medium">
+                      Session: {selectedExam.sessionName || "Academic Session"}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-[11px] text-primary-600 dark:text-primary-400 font-medium">
-                  Context preselected below. You can change manually if needed.
-                </span>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => importMutation.mutate()}
+                    disabled={!selectedExamId || isSemesterMismatch || importMutation.isPending}
+                    isLoading={importMutation.isPending}
+                    className="font-bold px-6 py-3 shadow-md"
+                  >
+                    <CheckCircle2 className="w-5 h-5 mr-2" /> Confirm & Import to PostgreSQL
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                  <span>
+                    No examination is currently selected. Choose or create the target examination below to proceed.
+                  </span>
+                </div>
               </div>
             )}
 
-            {/* 2-Step Filter: 1. Semester -> 2. Examination Type */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
-                  1. Semester
-                </label>
-                <Select
-                  options={[
-                    { label: "Select Semester (Semesters 1 to 8)...", value: "" },
-                    ...sortedSemesters.map((s) => ({
-                      label: `Semester ${s.semesterNumber} — ${s.semesterName}`,
-                      value: String(s.id),
-                    })),
-                  ]}
-                  value={filterSemesterId}
-                  onChange={(e) => handleSemesterChange(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
-                  2. Examination Type
-                </label>
-                <Select
-                  options={[
-                    { label: "Regular", value: "REGULAR" },
-                    { label: "Supplementary", value: "SUPPLEMENTARY" },
-                  ]}
-                  value={filterExamType}
-                  onChange={(e) => handleExamTypeChange(e.target.value as "REGULAR" | "SUPPLEMENTARY")}
-                />
-              </div>
+            {/* Advanced / Manual Override Toggle */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+                className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1"
+              >
+                {showAdvancedOptions
+                  ? "▲ Hide Manual Examination Filters"
+                  : "⚙️ Need to change examination or semester manually? Click here"}
+              </button>
             </div>
 
-            {/* Target Examination Selection or Empty State */}
-            <div className="pt-2">
-              <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
-                3. Target Examination <span className="text-rose-500">*</span>
-              </label>
-
-              {filteredExaminations.length === 0 ? (
-                <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-                    <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>
-                      No examinations found for {selectedSemester ? `Semester ${selectedSemester.semesterNumber}` : "this semester"}{" "}
-                      ({filterExamType === "REGULAR" ? "Regular" : "Supplementary"}). Create an examination or check your filters.
-                    </span>
+            {/* Collapsible Manual Filter Form */}
+            {showAdvancedOptions && (
+              <div className="p-4 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700/80 rounded-2xl space-y-4 pt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
+                      1. Filter by Semester
+                    </label>
+                    <Select
+                      options={[
+                        { label: "All Semesters (1 to 8)...", value: "" },
+                        ...sortedSemesters.map((s) => ({
+                          label: `Semester ${s.semesterNumber} — ${s.semesterName}`,
+                          value: String(s.id),
+                        })),
+                      ]}
+                      value={filterSemesterId}
+                      onChange={(e) => handleSemesterChange(e.target.value)}
+                    />
                   </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setNewExamSessionId(sessions[0]?.id ?? "");
-                      setNewExamSemesterId(filterSemesterId || (semesters[0]?.id ?? ""));
-                      setNewExamType(filterExamType);
-                      handleAutoSuggestExamName(
-                        sessions[0]?.id ?? "",
-                        filterSemesterId || (semesters[0]?.id ?? ""),
-                        filterExamType
-                      );
-                      setIsCreateExamModalOpen(true);
-                    }}
-                  >
-                    <Plus className="w-4 h-4 mr-1.5" /> Create Examination
-                  </Button>
+
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
+                      2. Filter by Type
+                    </label>
+                    <Select
+                      options={[
+                        { label: "Regular Examination", value: "REGULAR" },
+                        { label: "Supplementary Examination", value: "SUPPLEMENTARY" },
+                      ]}
+                      value={filterExamType}
+                      onChange={(e) => handleExamTypeChange(e.target.value as "REGULAR" | "SUPPLEMENTARY")}
+                    />
+                  </div>
                 </div>
-              ) : (
-                <Select
-                  options={[
-                    { label: "Select Target Examination...", value: "" },
-                    ...filteredExaminations.map((e) => ({
-                      label: `${e.examName} (${e.sessionName || "Academic Session"} • ${e.status})`,
-                      value: String(e.id),
-                    })),
-                  ]}
-                  value={selectedExamId}
-                  onChange={(e) => setSelectedExamId(e.target.value)}
-                />
-              )}
-            </div>
+
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">
+                    3. Select Target Examination <span className="text-rose-500">*</span>
+                  </label>
+
+                  {filteredExaminations.length === 0 ? (
+                    <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                        <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                        <span>
+                          No examinations found for {selectedSemester ? `Semester ${selectedSemester.semesterNumber}` : "this filter"}.
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setNewExamSessionId(sessions[0]?.id ?? "");
+                          setNewExamSemesterId(filterSemesterId || (semesters[0]?.id ?? ""));
+                          setNewExamType(filterExamType);
+                          handleAutoSuggestExamName(
+                            sessions[0]?.id ?? "",
+                            filterSemesterId || (semesters[0]?.id ?? ""),
+                            filterExamType
+                          );
+                          setIsCreateExamModalOpen(true);
+                        }}
+                      >
+                        <Plus className="w-4 h-4 mr-1.5" /> Create Examination
+                      </Button>
+                    </div>
+                  ) : (
+                    <Select
+                      options={[
+                        { label: "Select Target Examination...", value: "" },
+                        ...filteredExaminations.map((e) => ({
+                          label: `${e.examName} (${e.sessionName || "Academic Session"})`,
+                          value: String(e.id),
+                        })),
+                      ]}
+                      value={selectedExamId}
+                      onChange={(e) => setSelectedExamId(e.target.value)}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Strict Semester Mismatch Alert */}
             {isSemesterMismatch && (
@@ -860,7 +906,7 @@ export const MarksUpload: React.FC = () => {
               </div>
             )}
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-primary-500/20">
+            <div className="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-slate-800">
               <Button variant="outline" size="sm" onClick={() => setStagedPreview(null)}>
                 Cancel
               </Button>

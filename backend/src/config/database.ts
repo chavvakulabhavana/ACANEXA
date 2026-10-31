@@ -147,9 +147,15 @@ export const run = async (
   sql: string,
   params: any[] = []
 ): Promise<{ lastID?: number; changes?: number; rows?: any[] }> => {
-  const pgSql = convertPlaceholders(sql);
+  let pgSql = convertPlaceholders(sql);
+  const isInsert = /^\s*insert\s+/i.test(pgSql);
+  if (isInsert && !/returning\s+/i.test(pgSql)) {
+    pgSql += ' RETURNING id';
+  }
   const result = await query(pgSql, params);
+  const lastID = result.rows && result.rows[0]?.id ? Number(result.rows[0].id) : undefined;
   return {
+    lastID,
     changes: result.rowCount ?? 0,
     rows: result.rows,
   };
