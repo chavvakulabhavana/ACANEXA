@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AcaNexa – Intelligent Academic and Institutional Management System
 
 > **One Platform. Every Possibility.**
@@ -203,3 +204,6 @@ The seeded admin account is flagged with `must_change_password = true`, so you w
   <strong>AcaNexa</strong> — <em>Intelligent Academic and Institutional Management System</em><br/>
   <em>One Platform. Every Possibility.</em>
 </p>
+=======
+# ACANEXA
+>>>>>>> 5cd0b0307bb8fa886690800cd199db742b1860a2
