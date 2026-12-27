@@ -51,6 +51,24 @@ export const studentManagementService = {
         parsedFilters.sectionId = val;
       }
 
+      // Semester ID validation
+      if (queryFilters.semesterId !== undefined && queryFilters.semesterId !== '') {
+        const val = Number(queryFilters.semesterId);
+        if (isNaN(val) || val <= 0 || !Number.isInteger(val)) {
+          throw ApiError.badRequest('Invalid semesterId parameter; must be a positive integer');
+        }
+        parsedFilters.semesterId = val;
+      }
+
+      // Sorting
+      const allowedSort = new Set(['hallTicketNumber', 'name', 'batch', 'status', 'createdAt']);
+      if (queryFilters.sortBy && allowedSort.has(String(queryFilters.sortBy))) {
+        parsedFilters.sortBy = String(queryFilters.sortBy) as IStudentListFilters['sortBy'];
+      }
+      if (queryFilters.sortOrder === 'desc' || queryFilters.sortOrder === 'asc') {
+        parsedFilters.sortOrder = queryFilters.sortOrder;
+      }
+
       // Status parameter
       if (queryFilters.status && typeof queryFilters.status === 'string') {
         parsedFilters.status = queryFilters.status.trim();
@@ -96,7 +114,7 @@ export const studentManagementService = {
     }
   },
 
-  getStudentProfile: async (identifier: string): Promise<IStudentProfileDetails> => {
+  getStudentProfile: async (identifier: string, viewerRole?: string): Promise<IStudentProfileDetails> => {
     try {
       if (!identifier || !identifier.trim()) {
         throw ApiError.badRequest('Student identifier is required');
@@ -107,7 +125,32 @@ export const studentManagementService = {
         throw ApiError.notFound(`Student with identifier "${identifier}" not found`);
       }
 
-      return student;
+      // Role-based protection for sensitive identifiers (never expose raw Aadhaar/ABC to non-admins)
+      const maskValue = (val?: string | null): string | null => {
+        if (!val) return null;
+        const clean = String(val).trim();
+        if (clean.length <= 4) return 'XXXX';
+        return `${'X'.repeat(Math.max(4, clean.length - 4))}-${clean.slice(-4)}`;
+      };
+
+      const aadhaarMasked = student.aadhaarNumber ? `XXXX-XXXX-${String(student.aadhaarNumber).slice(-4)}` : null;
+      const abcIdMasked = maskValue(student.abcId);
+
+      if (viewerRole === 'admin') {
+        return {
+          ...student,
+          aadhaarMasked,
+          abcIdMasked,
+        };
+      }
+
+      return {
+        ...student,
+        aadhaarNumber: null,
+        abcId: null,
+        aadhaarMasked,
+        abcIdMasked,
+      };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       logger.error(`Error fetching student profile for "${identifier}":`, error);

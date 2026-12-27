@@ -310,7 +310,7 @@ export const MarksUpload: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "wide_examination_result_template.csv");
+    link.setAttribute("download", "acanexa_wide_examination_result_template.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

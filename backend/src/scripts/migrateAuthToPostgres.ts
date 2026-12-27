@@ -132,7 +132,7 @@ async function main() {
   const isDryRun = process.argv.includes('--dry-run') || !isLive;
 
   console.log('====================================================');
-  console.log('   CAMPUS360 ERP — POSTGRESQL AUTHENTICATION MIGRATION');
+  console.log('   ACANEXA — POSTGRESQL AUTHENTICATION MIGRATION');
   console.log(`   MODE: ${isLive ? '🔴 LIVE MIGRATION' : '🟡 DRY RUN (READ ONLY)'}`);
   console.log('====================================================\n');
 

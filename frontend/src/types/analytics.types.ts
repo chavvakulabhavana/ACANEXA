@@ -115,13 +115,16 @@ export interface StudentDashboardStats {
 }
 
 export interface Subject {
-  _id: string;
-  code: string;
-  name: string;
+  id: string;
+  subjectCode: string;
+  subjectName: string;
   credits: number;
   semester: string;
   academicYear: string;
   department?: string;
+  isActive?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Assignment {

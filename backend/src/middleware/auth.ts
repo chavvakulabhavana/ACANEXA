@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/environment';
 import { ApiError } from '../utils/ApiError';
 import * as db from '../config/database';
+import { logger } from '../utils/logger';
 
 /** JWT token payload shape */
 export interface JwtPayload {
@@ -54,7 +55,8 @@ export const authenticate = async (
         }
       } catch (checkErr) {
         if (checkErr instanceof ApiError) throw checkErr;
-        // Fallback gracefully if database check experiences transient issue
+        logger.error('Failed to verify user active status in database:', checkErr);
+        throw new ApiError(503, 'Unable to verify account status. Please try again.');
       }
     }
 

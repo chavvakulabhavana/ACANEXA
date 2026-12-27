@@ -40,10 +40,13 @@ export const AdminDashboard: React.FC = () => {
     <div className="space-y-6">
       {/* Welcome Banner */}
       <div className="p-6 bg-slate-900 border border-slate-800 rounded-3xl text-left text-white relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary-600/10 rounded-full blur-3xl pointer-events-none" />
-        <h2 className="text-xl font-bold">Hello, Department Administrator</h2>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-primary-600/15 rounded-full blur-3xl pointer-events-none" />
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-primary-400 mb-1">
+          AcaNexa • Administration Portal
+        </p>
+        <h2 className="text-xl font-bold">Hello, Institutional Administrator</h2>
         <p className="text-xs text-slate-400 mt-1">
-          Connected to PostgreSQL database ("campus360"). Overview of academic entities, student rosters, and examination records.
+          Connected to AcaNexa PostgreSQL database. Overview of academic entities, student rosters, and examination records.
         </p>
       </div>
 

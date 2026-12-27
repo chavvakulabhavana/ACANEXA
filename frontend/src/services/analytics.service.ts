@@ -93,17 +93,38 @@ export interface YearWiseAnalyticsItem {
   };
 }
 
+export interface YearWiseAnalyticsResponse {
+  session: {
+    id: number;
+    sessionName: string;
+    startYear: number;
+    isActive: boolean;
+  };
+  years: YearWiseAnalyticsItem[];
+  graduatedCount: number;
+  unclassifiedCount: number;
+  mismatchCount: number;
+}
+
 export interface DrilldownStudent {
   id: string;
   hallTicketNumber: string;
   fullName: string;
-  email?: string;
-  phoneNumber?: string;
-  yearNumber: number;
+  email?: string | null;
+  collegeEmail?: string | null;
+  phoneNumber?: string | null;
+  admissionYear?: number | null;
+  htAdmissionYear?: number | null;
+  hasMismatch?: boolean;
+  classification?: string;
+  yearNumber: number | null;
   yearName: string;
+  batchName?: string | null;
+  programCode?: string | null;
+  programName?: string | null;
   currentSemester?: string;
-  departmentCode: string;
-  departmentName: string;
+  departmentCode: string | null;
+  departmentName: string | null;
   backlogCount: number;
   failedSubjects: Array<{ subjectCode: string; subjectName: string; grade: string; status: string }>;
   sgpa: number | null;
@@ -112,12 +133,19 @@ export interface DrilldownStudent {
 }
 
 export interface StudentDrilldownResponse {
+  session?: { id: number; sessionName: string; startYear: number; isActive: boolean };
   filter: {
     year: number | string;
-    metric: 'backlog' | 'grade';
+    metric: string;
     value: string;
   };
   totalCount: number;
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
   students: DrilldownStudent[];
 }
 
@@ -154,22 +182,42 @@ export const analyticsService = {
   },
 
   /**
-   * Get Year-Wise Analytics for separate Year 1, 2, 3, 4 bar graphs
+   * Get session-aware Year-Wise Analytics
    */
-  async getYearWise(departmentId?: string | number): Promise<YearWiseAnalyticsItem[]> {
-    const params = departmentId ? { departmentId } : {};
-    const res = await api.get<YearWiseAnalyticsItem[]>('/analytics/year-wise', { params });
-    return (res as any).data || res;
+  async getYearWise(
+    departmentId?: string | number,
+    academicSessionId?: string | number
+  ): Promise<YearWiseAnalyticsResponse> {
+    const params: Record<string, any> = {};
+    if (departmentId) params.departmentId = departmentId;
+    if (academicSessionId) params.academicSessionId = academicSessionId;
+    const res = await api.get<YearWiseAnalyticsResponse>('/analytics/year-wise', { params });
+    const raw: any = (res as any).data || res;
+    if (Array.isArray(raw)) {
+      return {
+        session: { id: 0, sessionName: 'Active Session', startYear: new Date().getFullYear(), isActive: true },
+        years: raw,
+        graduatedCount: 0,
+        unclassifiedCount: 0,
+        mismatchCount: 0,
+      };
+    }
+    return raw;
   },
 
   /**
-   * Get students for a clicked bar in the analytics graph
+   * Get paginated students for a clicked bar / year / review bucket
    */
   async getStudentsDrilldown(params: {
     year?: string | number;
-    metric: 'backlog' | 'grade';
-    value: string;
+    metric: 'backlog' | 'grade' | 'year' | 'unclassified' | 'graduated' | 'mismatch';
+    value?: string;
     search?: string;
+    departmentId?: string | number;
+    academicSessionId?: string | number;
+    page?: number;
+    limit?: number;
+    exportAll?: boolean;
   }): Promise<StudentDrilldownResponse> {
     const res = await api.get<StudentDrilldownResponse>('/analytics/students-drilldown', { params });
     return (res as any).data || res;

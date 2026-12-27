@@ -1,7 +1,10 @@
 import express from 'express';
 import cors from 'cors';
 import { env } from './config/environment';
+import { query } from './config/database';
+import { isCloudinaryConfigured } from './config/cloudinary';
 import { errorHandler } from './middleware/errorHandler';
+import { securityHeaders, createRateLimiter } from './middleware/security';
 
 // Import routers
 import authRouter from './routes/auth.routes';
@@ -17,6 +20,14 @@ import pgAnalyticsRouter from './routes/pgAnalytics.routes';
 
 const app = express();
 
+app.disable('x-powered-by');
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+// Security headers
+app.use(securityHeaders);
+
 // Express configuration middlewares
 app.use(cors({
   origin: (origin, callback) => {
@@ -24,7 +35,8 @@ app.use(cors({
     if (!origin) return callback(null, true);
     if (
       origin === env.FRONTEND_URL ||
-      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+      (env.NODE_ENV !== 'production' &&
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
     ) {
       return callback(null, true);
     }
@@ -33,8 +45,16 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// Global API rate limiter (generous baseline; auth login has stricter limiter)
+const apiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'Too many requests. Please slow down and try again shortly.',
+});
+app.use('/api', apiRateLimiter);
 
 // Mounting API routes
 app.use('/api', academicStructureRouter);
@@ -51,9 +71,43 @@ app.use('/api/faculty', facultyRouter);
 app.use('/api/student', studentRouter);
 app.use('/api/notifications', notificationRouter);
 
-// Base route for health check
+// Liveness health check
 app.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'campus360-backend' });
+  res.status(200).json({
+    status: 'ok',
+    service: 'campus360-backend',
+    environment: env.NODE_ENV,
+    cloudinary: isCloudinaryConfigured() ? 'configured' : 'disabled',
+    uptimeSeconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Readiness check (verifies PostgreSQL connectivity)
+app.get('/health/ready', async (_req, res) => {
+  try {
+    await query('SELECT 1');
+    res.status(200).json({
+      status: 'ready',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    res.status(503).json({
+      status: 'not_ready',
+      database: 'disconnected',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+// 404 handler for unknown API routes
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'API endpoint not found.',
+    errors: [],
+  });
 });
 
 // Global central error handler middleware (should be last)

@@ -92,37 +92,50 @@ export const pgAnalyticsService = {
   },
 
   /**
-   * Get year-wise analytics breakdown for separate bar graphs
+   * Get session-aware year-wise analytics breakdown
    */
-  async getYearWiseAnalytics(rawFilters: any): Promise<any[]> {
+  async getYearWiseAnalytics(rawFilters: any): Promise<any> {
     let departmentId: number | undefined;
+    let academicSessionId: number | undefined;
     if (rawFilters.departmentId) {
       departmentId = parseInt(String(rawFilters.departmentId), 10);
       if (isNaN(departmentId) || departmentId <= 0) {
         throw ApiError.badRequest('Invalid departmentId parameter.');
       }
     }
+    if (rawFilters.academicSessionId) {
+      academicSessionId = parseInt(String(rawFilters.academicSessionId), 10);
+      if (isNaN(academicSessionId) || academicSessionId <= 0) {
+        throw ApiError.badRequest('Invalid academicSessionId parameter.');
+      }
+    }
 
-    return pgAnalyticsRepository.getYearWiseAnalytics({ departmentId });
+    return pgAnalyticsRepository.getYearWiseAnalytics({ departmentId, academicSessionId });
   },
 
   /**
-   * Drill-down: Get list of students belonging to a clicked bar
+   * Drill-down: Get paginated list of students belonging to a clicked year/bar/review bucket
    */
   async getStudentsDrilldown(query: any): Promise<any> {
-    const { year, metric, value, search } = query;
-    if (!metric || !['backlog', 'grade'].includes(metric)) {
-      throw ApiError.badRequest('Query param "metric" must be either "backlog" or "grade".');
+    const { year, metric, value, search, departmentId, academicSessionId, page, limit, exportAll } = query;
+    const allowedMetrics = ['backlog', 'grade', 'year', 'unclassified', 'graduated', 'mismatch'];
+    if (!metric || !allowedMetrics.includes(metric)) {
+      throw ApiError.badRequest(`Query param "metric" must be one of: ${allowedMetrics.join(', ')}.`);
     }
-    if (value === undefined || value === null || String(value).trim() === '') {
-      throw ApiError.badRequest('Query param "value" is required.');
+    if ((metric === 'backlog' || metric === 'grade') && (value === undefined || value === null || String(value).trim() === '')) {
+      throw ApiError.badRequest('Query param "value" is required for backlog/grade drill-down.');
     }
 
     return pgAnalyticsRepository.getStudentsDrilldown({
       year,
       metric,
-      value: String(value),
+      value: value ? String(value) : '',
       search: search ? String(search) : undefined,
+      departmentId: departmentId ? parseInt(String(departmentId), 10) : undefined,
+      academicSessionId: academicSessionId ? parseInt(String(academicSessionId), 10) : undefined,
+      page: page ? parseInt(String(page), 10) : 1,
+      limit: limit ? parseInt(String(limit), 10) : 50,
+      exportAll: String(exportAll) === 'true',
     });
   },
 };

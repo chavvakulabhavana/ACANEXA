@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   Users,
   BookMarked,
@@ -8,14 +9,23 @@ import {
   AlertCircle,
   AlertTriangle,
   AlertOctagon,
+  Award,
+  CheckCircle2,
+  Clock,
+  FileBadge2,
+  Trophy,
 } from "lucide-react";
 import { facultyApi } from "../../api/faculty.api";
+import { facultyPortfolioService } from "../../services/facultyPortfolio.service";
+import { useAuth } from "../../hooks/useAuth";
+import { formatDisplayDate } from "../../utils/formatters";
 import { StatsCard } from "../../components/shared/StatsCard";
 import { LoadingScreen } from "../../components/shared/LoadingScreen";
 import { Badge } from "../../components/ui/Badge";
 import { Input } from "../../components/ui/Input";
 
 export const FacultyDashboard: React.FC = () => {
+  const { user } = useAuth();
   const [backlogFilter, setBacklogFilter] = useState<"all" | "1" | "2" | "3+">(
     "all",
   );
@@ -24,6 +34,13 @@ export const FacultyDashboard: React.FC = () => {
   const { data: response, isLoading } = useQuery({
     queryKey: ["facultyDashboard"],
     queryFn: () => facultyApi.getDashboard(),
+  });
+
+  const { data: portfolioSummary } = useQuery({
+    queryKey: ["facultySelfSummary"],
+    queryFn: () => facultyPortfolioService.getSelfSummary(),
+    enabled: user?.role === "faculty",
+    retry: false,
   });
 
   if (isLoading) return <LoadingScreen />;
@@ -67,11 +84,13 @@ export const FacultyDashboard: React.FC = () => {
     <div className="space-y-6 text-left">
       {/* Welcome Banner */}
       <div className="p-6 bg-slate-900 border border-slate-800 rounded-3xl text-white relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary-600/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-primary-600/15 rounded-full blur-3xl pointer-events-none" />
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-primary-400 mb-1">
+          AcaNexa • Faculty Portal
+        </p>
         <h2 className="text-xl font-bold">Hello, Faculty Member</h2>
         <p className="text-xs text-slate-400 mt-1">
-          Welcome to the Faculty administration panel. You can mark attendance,
-          review student certificates, and see class analytics.
+          Welcome to the AcaNexa Faculty Portal. Mark attendance, review student certificates, and track classroom analytics.
         </p>
       </div>
 
@@ -99,6 +118,134 @@ export const FacultyDashboard: React.FC = () => {
           id="faculty-stat-attendance"
         />
       </div>
+
+      {/* Faculty Self-Service Portfolio Summary */}
+      {user?.role === "faculty" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatsCard
+              title="Total Certificates"
+              value={portfolioSummary?.totalCertificates ?? 0}
+              icon={<FileBadge2 className="w-5 h-5" />}
+              description="Uploaded professional certificates"
+              id="faculty-stat-total-certs"
+            />
+            <StatsCard
+              title="Approved Certificates"
+              value={portfolioSummary?.approvedCertificates ?? 0}
+              icon={<CheckCircle2 className="w-5 h-5 text-emerald-500" />}
+              description="Verified by Admin/HOD"
+              id="faculty-stat-approved-certs"
+            />
+            <StatsCard
+              title="Pending Certificates"
+              value={portfolioSummary?.pendingCertificates ?? 0}
+              icon={<Clock className="w-5 h-5 text-amber-500" />}
+              description="Awaiting verification"
+              id="faculty-stat-pending-certs"
+            />
+            <StatsCard
+              title="Total Achievements"
+              value={portfolioSummary?.totalAchievements ?? 0}
+              icon={<Trophy className="w-5 h-5 text-primary-500" />}
+              description="Publications, patents & awards"
+              id="faculty-stat-total-achs"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <Award className="w-4 h-4 text-primary-500" /> Recent Certificates
+                </h3>
+                <Link
+                  to="/faculty/my-certificates"
+                  className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+                >
+                  Manage All &rarr;
+                </Link>
+              </div>
+              {!portfolioSummary || portfolioSummary.recentCertificates.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  No certificates uploaded yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {portfolioSummary.recentCertificates.map((c) => (
+                    <div key={c.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {c.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {c.category} • {formatDisplayDate(c.issueDate) || c.issueDate}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          c.status === "approved"
+                            ? "success"
+                            : c.status === "rejected"
+                            ? "danger"
+                            : "warning"
+                        }
+                      >
+                        {c.status.toUpperCase()}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-primary-500" /> Recent Achievements
+                </h3>
+                <Link
+                  to="/faculty/my-achievements"
+                  className="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+                >
+                  Manage All &rarr;
+                </Link>
+              </div>
+              {!portfolioSummary || portfolioSummary.recentAchievements.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  No achievements submitted yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {portfolioSummary.recentAchievements.map((a) => (
+                    <div key={a.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {a.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {a.category} • {formatDisplayDate(a.achievementDate) || a.achievementDate}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          a.status === "approved"
+                            ? "success"
+                            : a.status === "rejected"
+                            ? "danger"
+                            : "warning"
+                        }
+                      >
+                        {a.status.toUpperCase()}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Student Backlogs Analysis Panel */}
       <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm space-y-6">

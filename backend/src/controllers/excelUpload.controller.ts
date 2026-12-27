@@ -2,11 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import * as xlsx from 'xlsx';
 import { query } from '../config/database';
+import { AuthRequest } from '../middleware/auth';
 import { detectExcelFileType } from '../services/excel/excelDetector';
 import { StudentMasterParser } from '../services/excel/studentMasterParser';
 import { ExaminationResultParser } from '../services/excel/examinationResultParser';
 import { importStagingService } from '../services/excel/importStaging.service';
 import { excelImportService } from '../services/excel/excelImport.service';
+import { universalImportService } from '../services/excel/universalImport.service';
 import { ApiError } from '../utils/ApiError';
 import { ApiResponse } from '../utils/ApiResponse';
 
@@ -236,12 +238,123 @@ export const excelUploadController = {
   },
 
   /**
-   * Fetches excel upload audit history records.
+   * Fetches enriched excel upload audit history records.
    */
   getUploadHistory: async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const history = await excelImportService.getUploadHistory();
+      const history = await universalImportService.getEnrichedHistory();
       res.status(200).json(ApiResponse.success(history, 'Upload audit history retrieved successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Universal: Returns configurable academic import schemas & field aliases.
+   */
+  getUniversalSchemas: (_req: Request, res: Response): void => {
+    res.status(200).json(ApiResponse.success(universalImportService.getSchemas(), 'Import schemas retrieved successfully'));
+  },
+
+  /**
+   * Universal: Inspects all worksheets, detects header rows, types, sample values, and auto-suggested mappings.
+   */
+  universalInspect: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.file || !req.file.buffer) {
+        throw ApiError.badRequest('FILE_REQUIRED: Please upload a .xlsx, .xls, or .csv file.');
+      }
+      const result = universalImportService.inspectUpload(req.file.originalname, req.file.buffer);
+      res.status(200).json(ApiResponse.success(result, 'Workbook inspected successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Universal: Re-inspects a specific sheet/header row/type for manual overrides.
+   */
+  universalInspectSheet: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token, sheetName, headerRowIndex, importType } = req.body;
+      if (!token || !sheetName) {
+        throw ApiError.badRequest('token and sheetName are required.');
+      }
+      const result = universalImportService.inspectSheetWithOptions(
+        String(token),
+        String(sheetName),
+        headerRowIndex !== undefined ? Number(headerRowIndex) : undefined,
+        importType || undefined
+      );
+      res.status(200).json(ApiResponse.success(result, 'Sheet inspection updated successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Universal: Validates all rows using the selected mapping and returns preview + insert/update/error breakdown.
+   */
+  universalPreview: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token, sheetName, headerRowIndex, importType, mapping } = req.body;
+      if (!token || !sheetName || !importType || !Array.isArray(mapping)) {
+        throw ApiError.badRequest('token, sheetName, importType, and mapping array are required.');
+      }
+      const result = await universalImportService.previewWithMapping({
+        token: String(token),
+        sheetName: String(sheetName),
+        headerRowIndex: Number(headerRowIndex || 0),
+        importType,
+        mapping,
+      });
+      res.status(200).json(ApiResponse.success(result, 'Preview validated successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Universal: Executes atomic transactional import with safe non-destructive merge.
+   */
+  universalImport: async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { token, sheetName, headerRowIndex, importType, mapping, batchId, sectionId, examinationId } = req.body;
+      if (!token || !sheetName || !importType || !Array.isArray(mapping)) {
+        throw ApiError.badRequest('token, sheetName, importType, and mapping array are required.');
+      }
+      const uploaderId = req.user?.id && !isNaN(Number(req.user.id)) ? Number(req.user.id) : undefined;
+      const result = await universalImportService.executeImport({
+        token: String(token),
+        sheetName: String(sheetName),
+        headerRowIndex: Number(headerRowIndex || 0),
+        importType,
+        mapping,
+        batchId: batchId ? Number(batchId) : undefined,
+        sectionId: sectionId ? Number(sectionId) : undefined,
+        examinationId: examinationId ? Number(examinationId) : undefined,
+        uploadedByUserId: uploaderId,
+        uploadedByName: req.user?.username || 'admin',
+      });
+      res.status(200).json(ApiResponse.success(result, 'Universal import completed successfully'));
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Downloads rejected/skipped row errors for a completed import as CSV.
+   */
+  downloadErrorReport: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const uploadId = Number(req.params.id);
+      if (isNaN(uploadId) || uploadId <= 0) {
+        throw ApiError.badRequest('Invalid upload history ID.');
+      }
+      const { fileName, csv } = await universalImportService.getErrorReportCsv(uploadId);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.status(200).send(csv);
     } catch (error) {
       next(error);
     }

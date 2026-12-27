@@ -6,6 +6,7 @@ import { studentRepository } from '../repositories/student.repository';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../utils/logger';
 import { IUser } from '../interfaces/db.interface';
+import * as db from '../config/database';
 import bcrypt from 'bcryptjs';
 
 /** Shape of the JWT payload */
@@ -24,6 +25,7 @@ interface LoginResponse {
     email: string;
     role: string;
     isActive: boolean;
+    mustChangePassword: boolean;
   };
 }
 
@@ -34,6 +36,7 @@ interface ProfileResponse {
   email: string;
   role: string;
   isActive: boolean;
+  mustChangePassword: boolean;
   profile: Record<string, unknown> | null;
 }
 
@@ -69,8 +72,7 @@ export const login = async (
       throw ApiError.unauthorized('Your account has been deactivated. Contact the administrator.');
     }
 
-    // Compare hashed password using bcrypt (since password hashes are stored)
-    // Fallback: if seeded with plain text or comparison fails, check if plain matches (useful for testing seeders)
+    // Compare hashed password using bcrypt (never accept plaintext password comparisons)
     let isPasswordValid = await bcrypt.compare(password, user.password || '');
 
     if (!isPasswordValid) {
@@ -87,7 +89,7 @@ export const login = async (
       }
     }
 
-    if (!isPasswordValid && password !== user.password) {
+    if (!isPasswordValid) {
       throw ApiError.unauthorized('Invalid username/ID or password.');
     }
 
@@ -105,6 +107,7 @@ export const login = async (
         email: user.email || '',
         role: user.role,
         isActive: user.isActive !== 0,
+        mustChangePassword: Boolean((user as any).mustChangePassword),
       },
     };
   } catch (error) {
@@ -147,6 +150,7 @@ export const getProfile = async (userId: string): Promise<ProfileResponse> => {
       email: user.email || '',
       role: user.role,
       isActive: user.isActive !== 0,
+      mustChangePassword: Boolean((user as any).mustChangePassword),
       profile,
     };
   } catch (error) {
@@ -154,4 +158,42 @@ export const getProfile = async (userId: string): Promise<ProfileResponse> => {
     logger.error('Get profile error:', error);
     throw ApiError.internal('An error occurred while fetching profile.');
   }
+};
+
+/**
+ * Allows an authenticated user to change their own password (clears first-login flag).
+ */
+export const changePassword = async (
+  userId: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> => {
+  if (!currentPassword || !newPassword) {
+    throw ApiError.badRequest('Current password and new password are required.');
+  }
+  if (newPassword.length < 8) {
+    throw ApiError.badRequest('New password must be at least 8 characters long.');
+  }
+  if (newPassword === currentPassword) {
+    throw ApiError.badRequest('New password must be different from your current password.');
+  }
+
+  const user = await userRepository.findById(Number(userId));
+  if (!user) throw ApiError.notFound('User account not found.');
+
+  const valid = await bcrypt.compare(currentPassword, user.password || '');
+  if (!valid) {
+    throw ApiError.unauthorized('Current password is incorrect.');
+  }
+
+  const newHash = await bcrypt.hash(newPassword, 10);
+  await db.query(
+    `UPDATE users
+     SET password_hash = $1,
+         must_change_password = FALSE,
+         password_changed_at = CURRENT_TIMESTAMP,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2::bigint`,
+    [newHash, Number(userId)]
+  );
 };

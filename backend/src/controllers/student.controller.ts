@@ -16,13 +16,7 @@ import { ApiError } from '../utils/ApiError';
  * Helper to fetch Student record from req.user
  */
 const getStudentByUserId = async (userId: string | number, username?: string) => {
-  try {
-    const student = await studentRepository.findByUserId(Number(userId));
-    if (student) return student;
-  } catch {
-    // ignore
-  }
-
+  // Prefer exact PostgreSQL lookup by username (Hall Ticket Number) to prevent legacy SQLite ID mixups
   if (username) {
     const pgStudent = await pgStudentRepository.findStudentById(username);
     if (pgStudent) {
@@ -32,12 +26,21 @@ const getStudentByUserId = async (userId: string | number, username?: string) =>
         hallTicketNumber: pgStudent.hallTicketNumber,
         name: pgStudent.name,
         department: pgStudent.departmentName || pgStudent.departmentCode || 'CSE',
-        year: 1,
-        semester: '1-1',
-        section: pgStudent.sectionName || 'A',
+        year: pgStudent.year || 1,
+        semester: pgStudent.currentSemesterName || '',
+        section: pgStudent.sectionName || '',
         isActive: 1,
       };
     }
+  }
+
+  try {
+    const student = await studentRepository.findByUserId(Number(userId));
+    if (student && (!username || student.hallTicketNumber.toUpperCase() === username.trim().toUpperCase())) {
+      return student;
+    }
+  } catch {
+    // ignore
   }
 
   throw ApiError.forbidden('Student profile not found.');

@@ -14,10 +14,15 @@ import {
   ChevronRight,
   BookMarked,
   UserSquare2,
-  GraduationCap,
   Database,
+  ShieldCheck,
+  FileEdit,
+  User,
+  FileBadge2,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
+import { AcaNexaLogo } from "../shared/AcaNexaLogo";
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -86,6 +91,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: <Search className="w-5 h-5" />,
           },
           {
+            to: "/admin/correction-requests",
+            label: "Correction Requests",
+            icon: <ShieldCheck className="w-5 h-5" />,
+          },
+          {
+            to: "/admin/faculty-submissions",
+            label: "Faculty Submissions",
+            icon: <FileBadge2 className="w-5 h-5" />,
+          },
+          {
+            to: "/admin/student-accounts",
+            label: "Student Accounts",
+            icon: <Users className="w-5 h-5" />,
+          },
+          {
             to: "/admin/system",
             label: "System Backup",
             icon: <Database className="w-5 h-5" />,
@@ -119,6 +139,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: <BookMarked className="w-5 h-5" />,
           },
           {
+            to: "/faculty/my-certificates",
+            label: "My Certificates",
+            icon: <FileBadge2 className="w-5 h-5" />,
+          },
+          {
+            to: "/faculty/my-achievements",
+            label: "My Achievements",
+            icon: <Trophy className="w-5 h-5" />,
+          },
+          {
             to: "/faculty/analytics",
             label: "Class Analytics",
             icon: <BarChart3 className="w-5 h-5" />,
@@ -137,6 +167,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: <LayoutDashboard className="w-5 h-5" />,
           },
           {
+            to: "/student/profile",
+            label: "My Profile",
+            icon: <User className="w-5 h-5" />,
+          },
+          {
             to: "/student/marks",
             label: "Academic Records",
             icon: <BookOpen className="w-5 h-5" />,
@@ -145,6 +180,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             to: "/student/attendance",
             label: "My Attendance",
             icon: <FileSpreadsheet className="w-5 h-5" />,
+          },
+          {
+            to: "/student/correction-requests",
+            label: "Correction Requests",
+            icon: <FileEdit className="w-5 h-5" />,
           },
           {
             to: "/student/certificates",
@@ -172,17 +212,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sidebarContent = (
     <div className="flex flex-col h-full bg-slate-900 text-slate-400 border-r border-slate-800/80">
       {/* Brand Header */}
-      <div className="flex items-center justify-between p-5 border-b border-slate-800/50">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-primary-600 text-white rounded-xl shadow-md shadow-primary-900/20 flex items-center justify-center">
-            <GraduationCap className="w-6 h-6" />
-          </div>
-          {!collapsed && (
-            <span className="font-bold text-white text-base tracking-tight uppercase">
-              Campus360 <span className="text-primary-400">ERP</span>
-            </span>
-          )}
-        </div>
+      <div className="flex items-center justify-between p-5 border-b border-slate-800/60">
+        <AcaNexaLogo variant="dark" size="sm" collapsed={collapsed} showTagline={!collapsed} />
         {/* Toggle Collapse Btn (Desktop only) */}
         <button
           onClick={() => setCollapsed(!collapsed)}
@@ -221,7 +252,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* User Info & Logout */}
       <div className="p-4 border-t border-slate-800/50">
-        <div className="flex items-center gap-3 px-2 py-3 mb-2 rounded-xl bg-slate-850/50">
+        <div className="flex items-center gap-3 px-2 py-3 mb-2 rounded-xl bg-slate-800/60">
           <div className="p-2 bg-slate-800 text-slate-300 rounded-lg flex items-center justify-center">
             <UserSquare2 className="w-5 h-5" />
           </div>

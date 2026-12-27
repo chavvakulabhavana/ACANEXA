@@ -1,5 +1,5 @@
 import { certificateRepository } from '../repositories/certificate.repository';
-import { cloudinary } from '../config/cloudinary';
+import { cloudinary, isCloudinaryConfigured } from '../config/cloudinary';
 import * as db from '../config/database';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../utils/logger';
@@ -34,6 +34,13 @@ export const createCertificate = async (
     let certificateUrl = '';
 
     if (file) {
+      if (!isCloudinaryConfigured()) {
+        throw new ApiError(
+          503,
+          'File uploads are disabled because Cloudinary credentials are not configured in backend/.env.'
+        );
+      }
+
       // Upload to Cloudinary as a base64 data URI
       const base64 = file.buffer.toString('base64');
       const dataUri = `data:${file.mimetype};base64,${base64}`;
@@ -110,12 +117,24 @@ export const getPendingCertificates = async (
   filter: PendingFilter
 ): Promise<ICertificate[]> => {
   try {
-    let sql = "SELECT * FROM certificates WHERE status = 'pending'";
+    let sql = `SELECT
+      id,
+      hall_ticket_number AS "hallTicketNumber",
+      type,
+      title,
+      issuing_organization AS "issuingOrganization",
+      issue_date AS "issueDate",
+      certificate_url AS "certificateUrl",
+      status,
+      remarks,
+      created_at::text AS "createdAt",
+      updated_at::text AS "updatedAt"
+      FROM certificates WHERE status = 'pending'`;
     const params: any[] = [];
 
     if (filter.hallTicketNumbers && filter.hallTicketNumbers.length > 0) {
       const placeholders = filter.hallTicketNumbers.map(() => '?').join(',');
-      sql += ` AND UPPER(hallTicketNumber) IN (${placeholders})`;
+      sql += ` AND UPPER(hall_ticket_number) IN (${placeholders})`;
       filter.hallTicketNumbers.forEach((ht) => params.push(ht.toUpperCase()));
     }
 
@@ -124,7 +143,7 @@ export const getPendingCertificates = async (
       params.push(filter.type);
     }
 
-    sql += ' ORDER BY createdAt DESC';
+    sql += ' ORDER BY created_at DESC';
     return db.all<ICertificate>(sql, params);
   } catch (error) {
     logger.error('Get pending certificates error:', error);

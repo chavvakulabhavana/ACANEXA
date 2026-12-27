@@ -174,7 +174,7 @@ export const FacultyAnalytics: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `class_top_performers_${academicYear}.csv`);
+    link.setAttribute("download", `acanexa_class_top_performers_${academicYear}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

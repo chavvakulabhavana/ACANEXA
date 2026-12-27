@@ -3,7 +3,7 @@ import { connectDB, closeDB, query } from '../config/database';
 export const runDatabaseAudit = async () => {
   await connectDB();
   console.log('====================================================');
-  console.log('       CAMPUS360 ERP — PHASE 11 DATABASE AUDIT     ');
+  console.log('       ACANEXA — PHASE 11 DATABASE AUDIT     ');
   console.log('====================================================\n');
 
   console.log('--- DYNAMIC SCHEMA TABLE DISCOVERY ---');

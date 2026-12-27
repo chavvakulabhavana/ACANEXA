@@ -10,6 +10,7 @@ const PG_SELECT_FIELDS = `
   role,
   student_id,
   is_active AS "isActive",
+  must_change_password AS "mustChangePassword",
   created_at AS "createdAt",
   updated_at AS "updatedAt"
 `;

@@ -1,5 +1,5 @@
 import { achievementRepository } from '../repositories/achievement.repository';
-import { cloudinary } from '../config/cloudinary';
+import { cloudinary, isCloudinaryConfigured } from '../config/cloudinary';
 import * as db from '../config/database';
 import { ApiError } from '../utils/ApiError';
 import { logger } from '../utils/logger';
@@ -34,6 +34,13 @@ export const createAchievement = async (
     let documentUrl = '';
 
     if (file) {
+      if (!isCloudinaryConfigured()) {
+        throw new ApiError(
+          503,
+          'File uploads are disabled because Cloudinary credentials are not configured in backend/.env.'
+        );
+      }
+
       const base64 = file.buffer.toString('base64');
       const dataUri = `data:${file.mimetype};base64,${base64}`;
 
@@ -109,12 +116,24 @@ export const getPendingAchievements = async (
   filter: PendingFilter
 ): Promise<IAchievement[]> => {
   try {
-    let sql = "SELECT * FROM achievements WHERE status = 'pending'";
+    let sql = `SELECT
+      id,
+      hall_ticket_number AS "hallTicketNumber",
+      category,
+      title,
+      description,
+      date,
+      document_url AS "documentUrl",
+      status,
+      remarks,
+      created_at::text AS "createdAt",
+      updated_at::text AS "updatedAt"
+      FROM achievements WHERE status = 'pending'`;
     const params: any[] = [];
 
     if (filter.hallTicketNumbers && filter.hallTicketNumbers.length > 0) {
       const placeholders = filter.hallTicketNumbers.map(() => '?').join(',');
-      sql += ` AND UPPER(hallTicketNumber) IN (${placeholders})`;
+      sql += ` AND UPPER(hall_ticket_number) IN (${placeholders})`;
       filter.hallTicketNumbers.forEach((ht) => params.push(ht.toUpperCase()));
     }
 
@@ -123,7 +142,7 @@ export const getPendingAchievements = async (
       params.push(filter.category);
     }
 
-    sql += ' ORDER BY createdAt DESC';
+    sql += ' ORDER BY created_at DESC';
     return db.all<IAchievement>(sql, params);
   } catch (error) {
     logger.error('Get pending achievements error:', error);

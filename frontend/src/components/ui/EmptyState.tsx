@@ -24,7 +24,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       id={id}
     >
       {icon && (
-        <div className="mb-4 text-slate-350 dark:text-slate-650 flex items-center justify-center">
+        <div className="mb-4 text-slate-300 dark:text-slate-600 flex items-center justify-center">
           {icon}
         </div>
       )}

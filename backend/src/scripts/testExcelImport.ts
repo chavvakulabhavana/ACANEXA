@@ -113,7 +113,7 @@ function sendJsonRequest(
 
 async function runExcelImportTests() {
   console.log('====================================================');
-  console.log('Campus360 ERP — Phase 5 Real Excel Import System Tests');
+  console.log('AcaNexa — Phase 5 Real Excel Import System Tests');
   console.log('====================================================\n');
 
   await connectDB();

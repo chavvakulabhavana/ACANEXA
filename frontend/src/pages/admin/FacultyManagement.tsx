@@ -257,7 +257,7 @@ export const FacultyManagement: React.FC = () => {
             <Input
               {...register("email")}
               label="Email Address *"
-              placeholder="ramesh@campus360.edu"
+              placeholder="ramesh@acanexa.edu"
               error={errors.email?.message}
               id="faculty-email-field"
             />

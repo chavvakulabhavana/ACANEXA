@@ -58,6 +58,7 @@ export interface ISubject {
   subjectName: string;
   department?: string;
   semester: string;
+  academicYear?: string;
   credits?: number;
   isActive?: number;
   createdAt?: string;
@@ -341,6 +342,50 @@ export interface IStudentProfileDetails extends IStudentListItem {
   batchExpectedCompletionYear?: number | null;
   degree?: string | null;
   durationYears?: number | null;
+  currentSemesterId?: string | null;
+  currentSemesterName?: string | null;
+  academicStatus?: string | null;
+  year?: number | null;
+  fatherName?: string | null;
+  motherName?: string | null;
+  parentPhone?: string | null;
+  address?: string | null;
+  aadhaarNumber?: string | null;
+  aadhaarMasked?: string | null;
+  abcId?: string | null;
+  abcIdMasked?: string | null;
+  branch?: string | null;
+  admissionYear?: number | null;
+  admissionType?: string | null;
+  admissionNumber?: string | null;
+  sscPercentage?: number | null;
+  interPercentage?: number | null;
+  previousPercentage?: number | null;
+  bloodGroup?: string | null;
+  category?: string | null;
+  religion?: string | null;
+  caste?: string | null;
+  nationality?: string | null;
+  photoUrl?: string | null;
+  emergencyContact?: string | null;
+  profileUpdatedAt?: string | null;
+  extraData?: Record<string, string>;
+  attendanceSummary?: {
+    total: number;
+    present: number;
+    absent: number;
+    late: number;
+    excused: number;
+    percentage: number | null;
+    subjectWise: Array<{
+      subjectId: string;
+      subjectCode: string;
+      subjectName: string;
+      total: number;
+      present: number;
+      percentage: number;
+    }>;
+  };
 }
 
 export interface IStudentListFilters {
@@ -349,7 +394,10 @@ export interface IStudentListFilters {
   programId?: number | string;
   batchId?: number | string;
   sectionId?: number | string;
+  semesterId?: number | string;
   status?: string;
+  sortBy?: 'hallTicketNumber' | 'name' | 'batch' | 'status' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }

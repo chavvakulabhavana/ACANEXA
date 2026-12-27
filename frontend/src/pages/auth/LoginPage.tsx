@@ -39,11 +39,11 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="w-full">
-      <h3 className="text-xl font-bold text-white text-center mb-1 tracking-tight">
-        Academic Portal
+      <h3 className="text-lg font-bold text-white text-center mb-1 tracking-tight">
+        Sign in to AcaNexa
       </h3>
       <p className="text-xs text-slate-400 text-center mb-6">
-        Log in with your Hall Ticket, Faculty ID, or Admin credentials
+        Enter your Hall Ticket, Faculty ID, or Admin credentials
       </p>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" id="login-form">
@@ -56,7 +56,7 @@ export const LoginPage: React.FC = () => {
         <Input
           {...register('identifier')}
           label="Username / Hall Ticket / Faculty ID"
-          placeholder="e.g. 23TP1A0501 or admin@campus360.edu"
+          placeholder="e.g. 23TP1A0501, FAC-01, or Admin Email"
           error={errors.identifier?.message}
           icon={<User className="w-4 h-4" />}
           id="identifier-input"

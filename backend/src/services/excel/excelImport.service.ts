@@ -3,6 +3,10 @@ import { importStagingService } from './importStaging.service';
 import { ApiError } from '../../utils/ApiError';
 import { logger } from '../../utils/logger';
 import { parseSemesterNumber } from './examinationResultParser';
+import {
+  normalizeAcademicYear,
+  semesterNumberToLabel,
+} from '../../utils/subjectNormalizer';
 export { parseSemesterNumber };
 
 export interface StudentMasterImportContext {
@@ -166,6 +170,7 @@ export const excelImportService = {
       const examRes = await client.query<{
         id: string;
         academic_session_id: string;
+        session_name: string;
         semester_id: string;
         semester_number: number;
         semester_name: string;
@@ -175,6 +180,7 @@ export const excelImportService = {
         SELECT 
           e.id, 
           e.academic_session_id, 
+          sess.session_name,
           e.semester_id, 
           sem.semester_number, 
           sem.semester_name,
@@ -182,6 +188,7 @@ export const excelImportService = {
           e.exam_type 
         FROM examinations e
         JOIN semesters sem ON e.semester_id = sem.id
+        JOIN academic_sessions sess ON e.academic_session_id = sess.id
         WHERE e.id = $1
       `, [context.examinationId]);
 
@@ -218,29 +225,43 @@ export const excelImportService = {
       const studentMap = new Map<string, string>();
       allStudentsRes.rows.forEach(s => studentMap.set(s.hall_ticket_number.trim().toUpperCase(), s.id));
 
-      // Ensure all detected subjects exist in the PostgreSQL subjects table
+      // Ensure all detected subjects exist in PostgreSQL (without duplicating CODE-NAME rows)
+      const examSemLabel = semesterNumberToLabel(exam.semester_number);
+      const examAyLabel = normalizeAcademicYear(exam.session_name);
+
       if (staged.examData.detectedSubjects && staged.examData.detectedSubjects.length > 0) {
         for (const subj of staged.examData.detectedSubjects) {
           const rawCode = subj.subjectCode.trim();
           const parts = rawCode.split('-');
-          const code = parts[0].trim();
-          const name = subj.subjectName || (parts.length > 1 ? parts.slice(1).join('-').trim() : code);
+          const code = parts[0].trim().toUpperCase();
+          const name = (
+            subj.subjectName || (parts.length > 1 ? parts.slice(1).join('-').trim() : code)
+          ).trim();
 
-          // Upsert subject using base code
-          await client.query(
-            `INSERT INTO subjects (subject_code, subject_name)
-             VALUES ($1, $2)
-             ON CONFLICT (subject_code) DO NOTHING`,
-            [code, name]
+          // Reuse existing subject matching either base code or raw code to avoid duplicates
+          const existingSub = await client.query<{ id: string }>(
+            `SELECT id::text AS id FROM subjects
+             WHERE UPPER(subject_code) = $1 OR UPPER(subject_code) = UPPER($2)
+             LIMIT 1`,
+            [code, rawCode]
           );
 
-          // If raw code is different from base code (e.g. 23CS401PC-DM), also upsert raw code
-          if (rawCode.toUpperCase() !== code.toUpperCase()) {
+          if (existingSub.rows.length > 0) {
             await client.query(
-              `INSERT INTO subjects (subject_code, subject_name)
-               VALUES ($1, $2)
-               ON CONFLICT (subject_code) DO NOTHING`,
-              [rawCode, name]
+              `UPDATE subjects SET
+                semester = COALESCE(NULLIF(TRIM(semester), ''), $1),
+                academic_year = COALESCE(NULLIF(TRIM(academic_year), ''), $2),
+                updated_at = CURRENT_TIMESTAMP
+               WHERE id = $3::bigint`,
+              [examSemLabel, examAyLabel, existingSub.rows[0].id]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO subjects (
+                subject_code, subject_name, department, semester, academic_year, credits, isactive
+              ) VALUES ($1, $2, 'CSE', $3, $4, 4, 1)
+              ON CONFLICT (subject_code) DO NOTHING`,
+              [code, name, examSemLabel, examAyLabel]
             );
           }
         }

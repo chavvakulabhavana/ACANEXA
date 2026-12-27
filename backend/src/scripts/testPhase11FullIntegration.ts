@@ -133,7 +133,7 @@ function sendMultipartRequest(
 
 export const runPhase11FullIntegration = async () => {
   console.log('================================================================');
-  console.log('      CAMPUS360 ERP — PHASE 11 FULL INTEGRATION TEST SUITE      ');
+  console.log('      ACANEXA — PHASE 11 FULL INTEGRATION TEST SUITE      ');
   console.log('================================================================\n');
 
   await connectDB();

@@ -26,7 +26,7 @@ export const createNotification = async (
   try {
     const notifId = await notificationRepository.create({
       senderId: Number(data.senderId),
-      senderName: data.senderName || 'CSE Department',
+      senderName: data.senderName || 'AcaNexa Institutional Portal',
       type: data.type,
       title: data.title,
       message: data.message,

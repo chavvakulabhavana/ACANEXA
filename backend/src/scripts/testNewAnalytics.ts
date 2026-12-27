@@ -4,8 +4,9 @@ import { connectDB, closeDB } from '../config/database';
 async function test() {
   await connectDB();
   const yw = await pgAnalyticsRepository.getYearWiseAnalytics();
-  console.log('--- YEAR-WISE ANALYTICS ---');
-  yw.forEach((y) => {
+  console.log(`--- YEAR-WISE ANALYTICS (${yw.session.sessionName}) ---`);
+  console.log(`Graduated=${yw.graduatedCount}, Unclassified=${yw.unclassifiedCount}, Mismatches=${yw.mismatchCount}`);
+  yw.years.forEach((y: any) => {
     console.log(`Year ${y.year} (${y.yearName}): Total=${y.totalStudents}, WithResults=${y.studentsWithResults}`);
     console.log('  Backlogs:', y.backlogDistribution);
     console.log('  Grades:', y.gradeDistribution);

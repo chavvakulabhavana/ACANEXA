@@ -51,7 +51,7 @@ function makeRequest(server: http.Server, path: string): Promise<{ status: numbe
 
 async function runPhase4Tests() {
   console.log('====================================================');
-  console.log('Campus360 ERP — Phase 4 Subjects & Exam API Tests');
+  console.log('AcaNexa — Phase 4 Subjects & Exam API Tests');
   console.log('====================================================\n');
 
   await connectDB();

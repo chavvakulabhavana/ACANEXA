@@ -62,7 +62,10 @@ export const adminApi = {
   },
 
   // Subjects
-  createSubject: (data: Omit<Subject, '_id'>) =>
+  getSubjectFilters: () =>
+    api.get<unknown, ApiResponse<{ semesters: string[]; academicYears: string[] }>>('/admin/subjects/filters'),
+
+  createSubject: (data: Partial<Omit<Subject, 'id'>> & { subjectCode: string; subjectName: string; semester: string }) =>
     api.post<unknown, ApiResponse<Subject>>('/admin/subjects', data),
 
   getSubjects: (params?: Record<string, string>) =>

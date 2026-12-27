@@ -36,6 +36,17 @@ export const errorHandler = (
     message = err.message;
     errors = err.errors;
   }
+  // PostgreSQL Constraint / input errors
+  else if ((err as any).code === '23505') {
+    statusCode = 409;
+    message = 'A record with this value already exists.';
+  } else if ((err as any).code === '23503') {
+    statusCode = 409;
+    message = 'Operation violates a database relationship constraint.';
+  } else if ((err as any).code === '22P02') {
+    statusCode = 400;
+    message = 'Invalid input format.';
+  }
   // SQLite Constraint / unique errors
   else if (err.message && (err.message.includes('UNIQUE constraint failed') || (err as any).code === 'SQLITE_CONSTRAINT')) {
     statusCode = 409;
@@ -51,7 +62,10 @@ export const errorHandler = (
   }
   // Unknown error
   else {
-    message = err.message || 'Internal server error';
+    message =
+      process.env.NODE_ENV === 'production'
+        ? 'Internal server error'
+        : err.message || 'Internal server error';
   }
 
   logger.error(`[${statusCode}] ${message}`, errors.length > 0 ? errors : '');

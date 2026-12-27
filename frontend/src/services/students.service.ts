@@ -22,11 +22,57 @@ export interface StudentListItem {
   joinedDate?: string | null;
 }
 
+export interface StudentAttendanceSummary {
+  total: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  percentage: number | null;
+  subjectWise: Array<{
+    subjectId: string;
+    subjectCode: string;
+    subjectName: string;
+    total: number;
+    present: number;
+    percentage: number;
+  }>;
+}
+
 export interface StudentProfileData extends StudentListItem {
   degree?: string;
   durationYears?: number;
   batchStartYear?: number;
   batchExpectedCompletionYear?: number;
+  currentSemesterId?: string | null;
+  currentSemesterName?: string | null;
+  academicStatus?: string | null;
+  year?: number | null;
+  fatherName?: string | null;
+  motherName?: string | null;
+  parentPhone?: string | null;
+  address?: string | null;
+  aadhaarNumber?: string | null;
+  aadhaarMasked?: string | null;
+  abcId?: string | null;
+  abcIdMasked?: string | null;
+  branch?: string | null;
+  admissionYear?: number | null;
+  admissionType?: string | null;
+  admissionNumber?: string | null;
+  sscPercentage?: number | null;
+  interPercentage?: number | null;
+  previousPercentage?: number | null;
+  bloodGroup?: string | null;
+  category?: string | null;
+  religion?: string | null;
+  caste?: string | null;
+  nationality?: string | null;
+  photoUrl?: string | null;
+  emergencyContact?: string | null;
+  profileUpdatedAt?: string | null;
+  extraData?: Record<string, string>;
+  attendanceSummary?: StudentAttendanceSummary;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -47,7 +93,10 @@ export interface StudentFilterParams {
   programId?: string | number;
   batchId?: string | number;
   sectionId?: string | number;
+  semesterId?: string | number;
   status?: string;
+  sortBy?: 'hallTicketNumber' | 'name' | 'batch' | 'status' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
 }
@@ -69,7 +118,10 @@ export const studentsService = {
       if (params.programId) cleanParams.programId = params.programId;
       if (params.batchId) cleanParams.batchId = params.batchId;
       if (params.sectionId) cleanParams.sectionId = params.sectionId;
+      if (params.semesterId) cleanParams.semesterId = params.semesterId;
       if (params.status) cleanParams.status = params.status;
+      if (params.sortBy) cleanParams.sortBy = params.sortBy;
+      if (params.sortOrder) cleanParams.sortOrder = params.sortOrder;
       if (params.page) cleanParams.page = params.page;
       if (params.limit) cleanParams.limit = params.limit;
     }

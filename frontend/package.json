@@ -2,6 +2,7 @@
   "name": "frontend",
   "private": true,
   "version": "0.0.0",
+  "description": "AcaNexa Frontend Portal – Intelligent Academic and Institutional Management System",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,7 +1,7 @@
 {
   "name": "campus360-erp",
   "version": "1.0.0",
-  "description": "Campus360 ERP - CSE Department Academic Management System",
+  "description": "AcaNexa – Intelligent Academic and Institutional Management System | One Platform. Every Possibility.",
   "private": true,
   "scripts": {
     "install-all": "npm install && cd backend && npm install && cd ../frontend && npm install",
@@ -11,7 +11,12 @@
     "build:backend": "cd backend && npm run build",
     "build:frontend": "cd frontend && npm run build",
     "build": "npm run build:backend && npm run build:frontend",
-    "seed": "cd backend && npm run seed"
+    "seed": "cd backend && npm run db:seed",
+    "db:init": "cd backend && npm run db:init",
+    "db:migrate": "cd backend && npm run db:migrate",
+    "db:seed": "cd backend && npm run db:seed",
+    "db:restore": "cd backend && npm run db:restore",
+    "test:db": "cd backend && npm run test:db"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

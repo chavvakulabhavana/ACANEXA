@@ -51,7 +51,7 @@ function makeRequest(server: http.Server, path: string): Promise<{ status: numbe
 
 async function runStudentTests() {
   console.log('====================================================');
-  console.log('Campus360 ERP — Phase 3 Student & Enrollment Tests');
+  console.log('AcaNexa — Phase 3 Student & Enrollment Tests');
   console.log('====================================================\n');
 
   await connectDB();

@@ -43,3 +43,23 @@ export const getMe = async (
     next(error);
   }
 };
+
+/**
+ * Change authenticated user's password (also clears first-login forced change flag).
+ */
+export const changePassword = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      throw ApiError.unauthorized();
+    }
+    const { currentPassword, newPassword } = req.body || {};
+    await authService.changePassword(req.user.id, currentPassword, newPassword);
+    res.status(200).json(ApiResponse.success({ mustChangePassword: false }, 'Password updated successfully.'));
+  } catch (error) {
+    next(error);
+  }
+};

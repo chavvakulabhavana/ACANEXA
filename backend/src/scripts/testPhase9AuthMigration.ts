@@ -75,7 +75,7 @@ const runController = (
 
 async function runPhase9Tests() {
   console.log('\n======================================================');
-  console.log('   CAMPUS360 ERP — PHASE 9 AUTHENTICATION TEST SUITE');
+  console.log('   ACANEXA — PHASE 9 AUTHENTICATION TEST SUITE');
   console.log('======================================================\n');
 
   await connectDB();

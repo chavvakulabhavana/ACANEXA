@@ -34,6 +34,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
+            style={icon ? { paddingLeft: '2.5rem' } : undefined}
             className={`input-base w-full ${icon ? 'pl-10' : ''} ${
               error
                 ? 'border-danger-500 focus:border-danger-500 focus:ring-danger-500/20'

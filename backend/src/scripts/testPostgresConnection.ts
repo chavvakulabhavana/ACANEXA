@@ -20,7 +20,7 @@ const EXPECTED_TABLES = [
 
 async function runTest() {
   console.log('====================================================');
-  console.log('Campus360 ERP — PostgreSQL Database Connection Test');
+  console.log('AcaNexa — PostgreSQL Database Connection Test');
   console.log('====================================================\n');
 
   try {

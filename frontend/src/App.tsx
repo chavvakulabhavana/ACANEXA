@@ -11,9 +11,11 @@ import { DashboardLayout } from "./components/layout/DashboardLayout";
 // Guard components
 import { ProtectedRoute } from "./components/shared/ProtectedRoute";
 import { RoleRoute } from "./components/shared/RoleRoute";
+import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 
-// Pages - Auth
+// Pages - Auth & Error
 import { LoginPage } from "./pages/auth/LoginPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 // Pages - Admin
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
@@ -25,6 +27,9 @@ import { AssignmentManagement } from "./pages/admin/AssignmentManagement";
 import { AdminAnalytics } from "./pages/admin/AdminAnalytics";
 import { AdminNotifications } from "./pages/admin/AdminNotifications";
 import { StudentSearch as AdminStudentSearch } from "./pages/admin/StudentSearch";
+import { AdminCorrectionRequests } from "./pages/admin/AdminCorrectionRequests";
+import { AdminFacultySubmissions } from "./pages/admin/AdminFacultySubmissions";
+import { AdminStudentAccounts } from "./pages/admin/AdminStudentAccounts";
 import { SystemBackup } from "./pages/admin/SystemBackup";
 
 // Pages - Faculty
@@ -34,11 +39,15 @@ import { StudentProfile as FacultyStudentProfile } from "./pages/faculty/Student
 import { AttendanceMarking } from "./pages/faculty/AttendanceMarking";
 import { CertificateReview } from "./pages/faculty/CertificateReview";
 import { AchievementReview } from "./pages/faculty/AchievementReview";
+import { MyCertificatesPage } from "./pages/faculty/MyCertificatesPage";
+import { MyAchievementsPage } from "./pages/faculty/MyAchievementsPage";
 import { FacultyAnalytics } from "./pages/faculty/FacultyAnalytics";
 import { FacultyNotifications } from "./pages/faculty/FacultyNotifications";
 
 // Pages - Student
 import { StudentDashboard } from "./pages/student/StudentDashboard";
+import { MyProfilePage } from "./pages/student/MyProfilePage";
+import { CorrectionRequestsPage } from "./pages/student/CorrectionRequestsPage";
 import { AcademicRecords } from "./pages/student/AcademicRecords";
 import { AttendanceView } from "./pages/student/AttendanceView";
 import { CertificateUpload } from "./pages/student/CertificateUpload";
@@ -60,7 +69,8 @@ function App() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
           {/* Default Route redirecting to login */}
@@ -96,6 +106,18 @@ function App() {
                 <Route
                   path="/admin/students/search"
                   element={<AdminStudentSearch />}
+                />
+                <Route
+                  path="/admin/correction-requests"
+                  element={<AdminCorrectionRequests />}
+                />
+                <Route
+                  path="/admin/faculty-submissions"
+                  element={<AdminFacultySubmissions />}
+                />
+                <Route
+                  path="/admin/student-accounts"
+                  element={<AdminStudentAccounts />}
                 />
                 <Route path="/admin/system" element={<SystemBackup />} />
               </Route>
@@ -139,12 +161,31 @@ function App() {
               </Route>
             </Route>
 
+            {/* Faculty Self-Service Routes (Strictly FACULTY role only) */}
+            <Route element={<RoleRoute allowedRoles={["faculty"]} />}>
+              <Route element={<DashboardLayout />}>
+                <Route
+                  path="/faculty/my-certificates"
+                  element={<MyCertificatesPage />}
+                />
+                <Route
+                  path="/faculty/my-achievements"
+                  element={<MyAchievementsPage />}
+                />
+              </Route>
+            </Route>
+
             {/* Student Routes */}
             <Route element={<RoleRoute allowedRoles={["student"]} />}>
               <Route element={<DashboardLayout />}>
                 <Route
                   path="/student/dashboard"
                   element={<StudentDashboard />}
+                />
+                <Route path="/student/profile" element={<MyProfilePage />} />
+                <Route
+                  path="/student/correction-requests"
+                  element={<CorrectionRequestsPage />}
                 />
                 <Route path="/student/marks" element={<AcademicRecords />} />
                 <Route
@@ -168,7 +209,7 @@ function App() {
           </Route>
 
           {/* Fallback Catch-all Route */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
       <Toaster
@@ -179,7 +220,8 @@ function App() {
           duration: 3000,
         }}
       />
-    </QueryClientProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

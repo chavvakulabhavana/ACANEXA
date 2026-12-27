@@ -1,12 +1,17 @@
 {
   "name": "campus360-backend",
   "version": "1.0.0",
+  "description": "AcaNexa Backend API – Intelligent Academic and Institutional Management System",
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "seed": "ts-node-dev src/seed/adminSeed.ts",
+    "seed": "ts-node-dev --transpile-only src/scripts/seedMasterData.ts",
+    "db:init": "ts-node-dev --transpile-only src/scripts/initCleanDatabase.ts",
+    "db:migrate": "ts-node-dev --transpile-only src/scripts/runMigrations.ts",
+    "db:seed": "ts-node-dev --transpile-only src/scripts/seedMasterData.ts",
+    "db:restore": "ts-node-dev --transpile-only src/scripts/restoreDatabase.ts",
     "test:db": "ts-node-dev --transpile-only src/scripts/testPostgresConnection.ts",
     "test:academic": "ts-node-dev --transpile-only src/scripts/testAcademicApis.ts",
     "test:students": "ts-node-dev --transpile-only src/scripts/testStudentApis.ts",

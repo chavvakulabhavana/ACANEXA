@@ -285,22 +285,49 @@ export const createSubject = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { subjectCode, subjectName, credits, semester } = req.body;
-    if (!subjectCode || !subjectName || !semester) {
+    const { subjectCode, subjectName, credits, semester, academicYear, department } = req.body;
+    const cleanCode = String(subjectCode || '').trim().toUpperCase();
+    const cleanName = String(subjectName || '').trim();
+    const cleanSemester = String(semester || '').trim();
+    const cleanAcademicYear = String(academicYear || '').trim();
+
+    if (!cleanCode || !cleanName || !cleanSemester) {
       throw ApiError.badRequest('Subject code, name, and semester are required.');
     }
 
-    const existing = await subjectRepository.findByCode(subjectCode);
-    if (existing) {
-      throw ApiError.badRequest('Subject with this code already exists.');
+    const parsedCredits =
+      credits !== undefined && credits !== null && credits !== '' ? Number(credits) : 4;
+    if (Number.isNaN(parsedCredits) || parsedCredits < 0) {
+      throw ApiError.badRequest('Credits must be a non-negative number.');
     }
 
-    const subjectId = await subjectRepository.create({
-      subjectCode: subjectCode.toUpperCase(),
-      subjectName,
-      credits: credits || 4,
-      semester,
-    });
+    const existing = await subjectRepository.findByCodeIncludingInactive(cleanCode);
+    let subjectId: number;
+
+    if (existing && existing.isActive === 1) {
+      throw ApiError.conflict(`Subject with code "${cleanCode}" already exists.`);
+    } else if (existing && existing.id) {
+      // Reactivate soft-deleted subject safely instead of failing with unique constraint error
+      await subjectRepository.update(existing.id, {
+        subjectCode: cleanCode,
+        subjectName: cleanName,
+        credits: parsedCredits,
+        semester: cleanSemester,
+        academicYear: cleanAcademicYear,
+        department: department ? String(department).trim() : 'CSE',
+        isActive: 1,
+      });
+      subjectId = existing.id;
+    } else {
+      subjectId = await subjectRepository.create({
+        subjectCode: cleanCode,
+        subjectName: cleanName,
+        credits: parsedCredits,
+        semester: cleanSemester,
+        academicYear: cleanAcademicYear,
+        department: department ? String(department).trim() : 'CSE',
+      });
+    }
 
     const subject = await subjectRepository.findById(subjectId);
 
@@ -309,7 +336,7 @@ export const createSubject = async (
         userId: Number(req.user.id),
         username: req.user.username || 'admin',
         role: 'admin',
-        action: `Created new subject: ${subjectCode} (${subjectName})`,
+        action: `Created new subject: ${cleanCode} (${cleanName})`,
         tableName: 'subjects',
         recordId: subjectId,
         ipAddress: req.ip,
@@ -323,7 +350,23 @@ export const createSubject = async (
 };
 
 /**
- * Get all subjects.
+ * Get distinct filter options (semesters & academic years) for Subject Management.
+ */
+export const getSubjectFilterOptions = async (
+  _req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const options = await subjectRepository.getFilterOptions();
+    res.status(200).json(ApiResponse.success(options, 'Subject filter options fetched successfully.'));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get all subjects with optional filters & sorting.
  */
 export const getSubjects = async (
   req: AuthRequest,
@@ -331,9 +374,13 @@ export const getSubjects = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { semester } = req.query;
+    const { semester, academicYear, search, sortBy, sortDir } = req.query;
     const subjects = await subjectRepository.findAll({
-      semester: semester as string,
+      semester: semester ? String(semester) : undefined,
+      academicYear: academicYear ? String(academicYear) : undefined,
+      search: search ? String(search) : undefined,
+      sortBy: sortBy ? String(sortBy) : undefined,
+      sortDir: sortDir === 'desc' ? 'desc' : 'asc',
     });
     res.status(200).json(ApiResponse.success(subjects, 'Subjects fetched successfully.'));
   } catch (error) {
@@ -350,9 +397,50 @@ export const updateSubject = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { id } = req.params;
-    await subjectRepository.update(Number(id), req.body);
-    const subject = await subjectRepository.findById(Number(id));
+    const idNum = Number(req.params.id);
+    if (!Number.isInteger(idNum) || idNum <= 0) {
+      throw ApiError.badRequest('Invalid subject ID.');
+    }
+
+    const current = await subjectRepository.findById(idNum);
+    if (!current) throw ApiError.notFound('Subject not found.');
+
+    const payload: Record<string, any> = {};
+    if (req.body.subjectCode !== undefined) {
+      const nextCode = String(req.body.subjectCode).trim().toUpperCase();
+      if (!nextCode) throw ApiError.badRequest('Subject code cannot be empty.');
+      if (nextCode !== current.subjectCode.toUpperCase()) {
+        const dup = await subjectRepository.findByCodeIncludingInactive(nextCode);
+        if (dup && dup.id !== idNum) {
+          throw ApiError.conflict(`Subject code "${nextCode}" is already used by another subject.`);
+        }
+      }
+      payload.subjectCode = nextCode;
+    }
+    if (req.body.subjectName !== undefined) {
+      const nextName = String(req.body.subjectName).trim();
+      if (!nextName) throw ApiError.badRequest('Subject name cannot be empty.');
+      payload.subjectName = nextName;
+    }
+    if (req.body.credits !== undefined && req.body.credits !== '') {
+      const parsedCredits = Number(req.body.credits);
+      if (Number.isNaN(parsedCredits) || parsedCredits < 0) {
+        throw ApiError.badRequest('Credits must be a non-negative number.');
+      }
+      payload.credits = parsedCredits;
+    }
+    if (req.body.semester !== undefined) {
+      payload.semester = String(req.body.semester).trim();
+    }
+    if (req.body.academicYear !== undefined) {
+      payload.academicYear = String(req.body.academicYear).trim();
+    }
+    if (req.body.department !== undefined) {
+      payload.department = String(req.body.department).trim() || 'CSE';
+    }
+
+    await subjectRepository.update(idNum, payload);
+    const subject = await subjectRepository.findById(idNum);
     if (!subject) throw ApiError.notFound('Subject not found.');
 
     if (req.user) {
@@ -362,7 +450,7 @@ export const updateSubject = async (
         role: 'admin',
         action: `Updated subject details for: ${subject.subjectCode}`,
         tableName: 'subjects',
-        recordId: Number(id),
+        recordId: idNum,
         ipAddress: req.ip,
       });
     }

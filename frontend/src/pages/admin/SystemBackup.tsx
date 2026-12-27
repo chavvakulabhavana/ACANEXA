@@ -62,7 +62,7 @@ export const SystemBackup: React.FC = () => {
 
       // Find file name from header or use default
       const contentDisposition = response.headers["content-disposition"];
-      let fileName = "campus360_database_backup.db";
+      let fileName = "acanexa_legacy_backup.db";
       if (contentDisposition) {
         const match = contentDisposition.match(/filename="?(.+)"?/);
         if (match && match[1]) {
@@ -158,7 +158,7 @@ export const SystemBackup: React.FC = () => {
               </div>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Downloads the local legacy <strong>campus360.db</strong> file.
+              Downloads the legacy local SQLite database file.
               PostgreSQL academic records require a database-level backup and
               are not included in this snapshot.
             </p>

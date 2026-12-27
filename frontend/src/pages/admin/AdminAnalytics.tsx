@@ -13,7 +13,11 @@ import {
   CheckCircle2,
   Clock,
   BookOpen,
+  Copy,
+  Mail,
+  Phone,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import { analyticsService } from "../../services/analytics.service";
 import type { YearWiseAnalyticsItem, DrilldownStudent } from "../../services/analytics.service";
 import { academicService } from "../../services/academic.service";
@@ -33,11 +37,13 @@ export const AdminAnalytics: React.FC = () => {
   const [isDrilldownOpen, setIsDrilldownOpen] = useState<boolean>(false);
   const [drilldownParams, setDrilldownParams] = useState<{
     year: number | "all";
-    metric: "backlog" | "grade";
+    metric: "backlog" | "grade" | "year" | "unclassified" | "graduated" | "mismatch";
     value: string;
     label: string;
   } | null>(null);
   const [drilldownSearch, setDrilldownSearch] = useState<string>("");
+  const [drilldownPage, setDrilldownPage] = useState<number>(1);
+  const [isExportingCsv, setIsExportingCsv] = useState<boolean>(false);
 
   // Load real departments from PostgreSQL
   const { data: departments = [] } = useQuery({
@@ -61,11 +67,21 @@ export const AdminAnalytics: React.FC = () => {
       }),
   });
 
-  // Fetch Year-Wise Analytics (Year 1, 2, 3, 4 separate metrics)
-  const { data: yearWiseData = [], isLoading: isYearWiseLoading } = useQuery({
-    queryKey: ["adminAnalyticsYearWise", departmentFilter],
-    queryFn: () => analyticsService.getYearWise(departmentFilter || undefined),
+  // Fetch Session-Aware Year-Wise Analytics
+  const { data: yearWiseResp, isLoading: isYearWiseLoading } = useQuery({
+    queryKey: ["adminAnalyticsYearWise", departmentFilter, sessionFilter],
+    queryFn: () =>
+      analyticsService.getYearWise(
+        departmentFilter || undefined,
+        sessionFilter || undefined
+      ),
   });
+
+  const yearWiseData: YearWiseAnalyticsItem[] = yearWiseResp?.years || [];
+  const activeSessionInfo = yearWiseResp?.session;
+  const graduatedCount = yearWiseResp?.graduatedCount || 0;
+  const unclassifiedCount = yearWiseResp?.unclassifiedCount || 0;
+  const mismatchCount = yearWiseResp?.mismatchCount || 0;
 
   // Fetch department breakdown
   const { data: deptData = [] } = useQuery({
@@ -73,15 +89,29 @@ export const AdminAnalytics: React.FC = () => {
     queryFn: () => analyticsService.getDepartments({ departmentId: departmentFilter || undefined }),
   });
 
-  // Fetch drill-down students when modal opens
+  // Fetch paginated drill-down students (dynamic search by HT / Name / Email / Phone)
   const { data: drilldownData, isLoading: isDrilldownLoading } = useQuery({
-    queryKey: ["adminAnalyticsDrilldown", drilldownParams?.year, drilldownParams?.metric, drilldownParams?.value],
+    queryKey: [
+      "adminAnalyticsDrilldown",
+      drilldownParams?.year,
+      drilldownParams?.metric,
+      drilldownParams?.value,
+      drilldownSearch,
+      drilldownPage,
+      departmentFilter,
+      sessionFilter,
+    ],
     queryFn: () => {
       if (!drilldownParams) return null;
       return analyticsService.getStudentsDrilldown({
         year: drilldownParams.year === "all" ? undefined : drilldownParams.year,
         metric: drilldownParams.metric,
         value: drilldownParams.value,
+        search: drilldownSearch.trim() || undefined,
+        departmentId: departmentFilter || undefined,
+        academicSessionId: sessionFilter || undefined,
+        page: drilldownPage,
+        limit: 50,
       });
     },
     enabled: Boolean(drilldownParams && isDrilldownOpen),
@@ -100,9 +130,9 @@ export const AdminAnalytics: React.FC = () => {
   ];
 
   const sessionOptions = [
-    { label: "All Academic Sessions", value: "" },
+    { label: `Active Session${activeSessionInfo ? ` (${activeSessionInfo.sessionName})` : ""}`, value: "" },
     ...sessions.map((sess: any) => ({
-      label: sess.sessionName,
+      label: `${sess.sessionName}${sess.isActive ? " (Active)" : ""}`,
       value: String(sess.id),
     })),
   ];
@@ -221,6 +251,7 @@ export const AdminAnalytics: React.FC = () => {
       label: `${selectedYearTab === "all" ? "All Years" : `Year ${selectedYearTab}`} • ${entry.category || `${key} Backlog`}`,
     });
     setDrilldownSearch("");
+    setDrilldownPage(1);
     setIsDrilldownOpen(true);
   };
 
@@ -233,58 +264,89 @@ export const AdminAnalytics: React.FC = () => {
       label: `${selectedYearTab === "all" ? "All Years" : `Year ${selectedYearTab}`} • Grade ${entry.range || key}`,
     });
     setDrilldownSearch("");
+    setDrilldownPage(1);
     setIsDrilldownOpen(true);
   };
 
-  // Export drilldown students to CSV
-  const handleExportDrilldownCsv = () => {
-    if (!drilldownData?.students || drilldownData.students.length === 0) return;
-    const headers = [
-      "Hall Ticket Number",
-      "Student Name",
-      "Year",
-      "Department",
-      "Semester",
-      "Backlogs",
-      "Failed Subjects",
-      "SGPA",
-      "CGPA",
-      "Result Status",
-    ];
+  // Export ALL matching drilldown students (across all pages) to CSV
+  const handleExportDrilldownCsv = async () => {
+    if (!drilldownParams) return;
+    try {
+      setIsExportingCsv(true);
+      const allResp = await analyticsService.getStudentsDrilldown({
+        year: drilldownParams.year === "all" ? undefined : drilldownParams.year,
+        metric: drilldownParams.metric,
+        value: drilldownParams.value,
+        search: drilldownSearch.trim() || undefined,
+        departmentId: departmentFilter || undefined,
+        academicSessionId: sessionFilter || undefined,
+        exportAll: true,
+      });
+      const allStudents = allResp?.students || [];
+      if (allStudents.length === 0) {
+        toast.error("No matching students to export.");
+        return;
+      }
 
-    const rows = drilldownData.students.map((s: DrilldownStudent) => [
-      `"${s.hallTicketNumber}"`,
-      `"${s.fullName}"`,
-      `"${s.yearName}"`,
-      `"${s.departmentCode}"`,
-      `"${s.currentSemester || ""}"`,
-      s.backlogCount,
-      `"${(s.failedSubjects || []).map((f) => `${f.subjectCode} (${f.grade})`).join("; ")}"`,
-      s.sgpa ?? "",
-      s.cgpa ?? "",
-      `"${s.overallResult}"`,
-    ]);
+      const csvEsc = (v: unknown) => {
+        let str = String(v ?? "");
+        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+        return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+      };
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r: any[]) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `student_roster_${drilldownParams?.metric}_${drilldownParams?.value}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      const headers = [
+        "Hall Ticket Number",
+        "Student Name",
+        "Student Email",
+        "Phone Number",
+        "Year",
+        "Semester",
+        "Backlog Count",
+        "Failed Subjects",
+        "Result Status",
+      ];
+
+      const rows = allStudents.map((s: DrilldownStudent) => [
+        csvEsc(s.hallTicketNumber),
+        csvEsc(s.fullName),
+        csvEsc(s.email || s.collegeEmail || "Not Available"),
+        csvEsc(s.phoneNumber || "Not Available"),
+        csvEsc(s.yearName),
+        csvEsc(s.currentSemester || "Current"),
+        s.backlogCount,
+        csvEsc((s.failedSubjects || []).map((f) => `${f.subjectCode} (${f.grade})`).join("; ")),
+        csvEsc(s.overallResult),
+      ]);
+
+      const csvContent = [headers.join(","), ...rows.map((r: any[]) => r.join(","))].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `acanexa_student_roster_${drilldownParams.metric}_${drilldownParams.value || "all"}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(`Exported ${allStudents.length} student record(s) to CSV.`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to export CSV.");
+    } finally {
+      setIsExportingCsv(false);
+    }
   };
 
-  // Filtered drilldown students for instant modal search
-  const visibleStudents: DrilldownStudent[] = (drilldownData?.students || []).filter((s: DrilldownStudent) => {
-    if (!drilldownSearch.trim()) return true;
-    const q = drilldownSearch.trim().toLowerCase();
-    return (
-      s.hallTicketNumber.toLowerCase().includes(q) ||
-      s.fullName.toLowerCase().includes(q) ||
-      s.departmentCode.toLowerCase().includes(q)
-    );
-  });
+  const handleCopy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error(`Could not copy ${label.toLowerCase()}`);
+    }
+  };
+
+  const visibleStudents: DrilldownStudent[] = drilldownData?.students || [];
+  const drilldownPagination = drilldownData?.pagination;
 
   return (
     <div className="space-y-6 text-left">
@@ -319,6 +381,78 @@ export const AdminAnalytics: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Session Context & Edge-Case Review Bar */}
+      {(activeSessionInfo || graduatedCount > 0 || unclassifiedCount > 0 || mismatchCount > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <Clock className="w-3.5 h-3.5 text-primary-500" />
+            <span>
+              Classifying by Session:{" "}
+              <strong className="text-slate-900 dark:text-white">
+                {activeSessionInfo?.sessionName || "Active"}
+              </strong>{" "}
+              (Admission Year / Batch / HT Prefix, Program Duration &amp; Lateral Entry)
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {graduatedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrilldownParams({
+                    year: "all",
+                    metric: "graduated",
+                    value: "graduated",
+                    label: `${activeSessionInfo?.sessionName || "Session"} • Graduated / Completed`,
+                  });
+                  setDrilldownSearch("");
+                  setIsDrilldownOpen(true);
+                }}
+                className="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 font-semibold hover:opacity-90"
+              >
+                Graduated: {graduatedCount}
+              </button>
+            )}
+            {unclassifiedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrilldownParams({
+                    year: "all",
+                    metric: "unclassified",
+                    value: "unclassified",
+                    label: `${activeSessionInfo?.sessionName || "Session"} • Unclassified Students (Review)`,
+                  });
+                  setDrilldownSearch("");
+                  setIsDrilldownOpen(true);
+                }}
+                className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 font-semibold hover:opacity-90"
+              >
+                Unclassified: {unclassifiedCount}
+              </button>
+            )}
+            {mismatchCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrilldownParams({
+                    year: "all",
+                    metric: "mismatch",
+                    value: "mismatch",
+                    label: `${activeSessionInfo?.sessionName || "Session"} • HT / Admission Year Mismatches`,
+                  });
+                  setDrilldownSearch("");
+                  setIsDrilldownOpen(true);
+                }}
+                className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50 font-semibold hover:opacity-90"
+              >
+                Year Mismatches: {mismatchCount}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Year Selection Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
@@ -636,22 +770,26 @@ export const AdminAnalytics: React.FC = () => {
               </Badge>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative w-64">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-72">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Filter by Hall Ticket / Name..."
+                  placeholder="Search Hall Ticket, Name, Email, Phone..."
                   value={drilldownSearch}
-                  onChange={(e) => setDrilldownSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  onChange={(e) => {
+                    setDrilldownSearch(e.target.value);
+                    setDrilldownPage(1);
+                  }}
+                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
               </div>
               <Button
                 variant="outline"
                 size="sm"
+                isLoading={isExportingCsv}
                 onClick={handleExportDrilldownCsv}
-                disabled={!visibleStudents.length}
+                disabled={!drilldownData?.totalCount}
               >
                 <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
               </Button>
@@ -668,93 +806,161 @@ export const AdminAnalytics: React.FC = () => {
               No students found matching this criteria or search term.
             </div>
           ) : (
-            <div className="max-h-[420px] overflow-y-auto overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-850 z-10">
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-bold uppercase text-[10px]">
+            <div className="max-h-[440px] overflow-y-auto overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+              <table className="w-full min-w-[980px] text-left text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 z-10">
+                  <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold uppercase text-[10px]">
                     <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">Hall Ticket</th>
-                    <th className="py-2.5 px-3">Student Name</th>
-                    <th className="py-2.5 px-3">Year / Sem</th>
-                    <th className="py-2.5 px-3 text-center">
-                      {drilldownParams?.metric === "backlog" ? "Backlogs" : "CGPA"}
+                    <th className="py-2.5 px-3 whitespace-nowrap">Hall Ticket Number</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Student Name</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Student Email</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Phone Number</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Year / Semester</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">
+                      {drilldownParams?.metric === "grade" ? "CGPA" : "Backlogs"}
                     </th>
-                    <th className="py-2.5 px-3">Failed Subject(s)</th>
-                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Failed Subjects</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visibleStudents.map((s, idx) => (
-                    <tr key={s.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-850/40">
-                      <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{idx + 1}</td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-100">
-                        {s.hallTicketNumber}
-                      </td>
-                      <td className="py-2.5 px-3 font-medium text-slate-700 dark:text-slate-300">
-                        {s.fullName}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                        {s.yearName} • {s.currentSemester || "Current"}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        {drilldownParams?.metric === "backlog" ? (
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-bold text-xs ${
-                              s.backlogCount === 0
-                                ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                                : s.backlogCount === 1
-                                ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
-                                : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
-                            }`}
-                          >
-                            {s.backlogCount}
-                          </span>
-                        ) : (
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {s.cgpa !== null ? s.cgpa.toFixed(2) : "—"}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {s.failedSubjects && s.failedSubjects.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {s.failedSubjects.map((f, fIdx) => (
-                              <span
-                                key={fIdx}
-                                className="px-1.5 py-0.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded text-[10px] font-mono"
-                                title={`${f.subjectName} (${f.grade})`}
-                              >
-                                {f.subjectCode} ({f.grade})
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                  {visibleStudents.map((s, idx) => {
+                    const serial = ((drilldownPagination?.page || 1) - 1) * (drilldownPagination?.limit || 50) + idx + 1;
+                    return (
+                      <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px]">{serial}</td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          {s.hallTicketNumber}
+                        </td>
+                        <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {s.fullName}
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[230px]">
+                          {s.email || s.collegeEmail ? (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate text-slate-700 dark:text-slate-300" title={s.email || s.collegeEmail || ""}>
+                                {s.email || s.collegeEmail}
                               </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" /> All Cleared
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <Badge
-                          variant={
-                            s.overallResult === "PASS"
-                              ? "success"
-                              : s.overallResult === "FAIL"
-                              ? "danger"
-                              : "warning"
-                          }
-                        >
-                          {s.overallResult}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(s.email || s.collegeEmail || "", "Student email")}
+                                className="p-0.5 text-slate-400 hover:text-primary-500 shrink-0"
+                                title="Copy student email"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 italic">Not Available</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          {s.phoneNumber ? (
+                            <div className="flex items-center gap-1.5">
+                              <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="font-mono text-slate-700 dark:text-slate-300">{s.phoneNumber}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(s.phoneNumber!, "Phone number")}
+                                className="p-0.5 text-slate-400 hover:text-primary-500 shrink-0"
+                                title="Copy phone number"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 italic">Not Available</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
+                          {s.yearName} • {s.currentSemester || "Current"}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          {drilldownParams?.metric === "grade" ? (
+                            <span className="font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                              {s.cgpa !== null ? s.cgpa.toFixed(2) : "—"}
+                            </span>
+                          ) : (
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold text-xs ${
+                                s.backlogCount === 0
+                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                  : s.backlogCount === 1
+                                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                  : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                              }`}
+                            >
+                              {s.backlogCount}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {s.failedSubjects && s.failedSubjects.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {s.failedSubjects.map((f, fIdx) => (
+                                <span
+                                  key={fIdx}
+                                  className="px-1.5 py-0.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded text-[10px] font-mono"
+                                  title={`${f.subjectName} (${f.grade})`}
+                                >
+                                  {f.subjectCode} ({f.grade})
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center gap-1 whitespace-nowrap">
+                              <CheckCircle2 className="w-3 h-3" /> All Cleared
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <Badge
+                            variant={
+                              s.overallResult === "PASS"
+                                ? "success"
+                                : s.overallResult === "FAIL"
+                                ? "danger"
+                                : "warning"
+                            }
+                          >
+                            {s.overallResult}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
 
-          <div className="flex justify-end pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            {drilldownPagination && drilldownPagination.totalPages > 1 ? (
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={drilldownPage <= 1}
+                  onClick={() => setDrilldownPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <span className="tabular-nums">
+                  Page {drilldownPagination.page} of {drilldownPagination.totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={drilldownPage >= drilldownPagination.totalPages}
+                  onClick={() => setDrilldownPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            ) : (
+              <div />
+            )}
             <Button variant="outline" size="sm" onClick={() => setIsDrilldownOpen(false)}>
               Close
             </Button>
